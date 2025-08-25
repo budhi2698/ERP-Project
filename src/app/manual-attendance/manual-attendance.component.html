@@ -1,0 +1,459 @@
+<div class="attendance-wrapper">
+  <!-- Top Navigation Bar -->
+  <div class="top-nav">
+    <div class="nav-content">
+      <div class="nav-left">
+        <div class="logo">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="3" width="18" height="18" rx="3" stroke="currentColor" stroke-width="2"/>
+            <path d="M9 11L11 13L15 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>AttendanceHub</span>
+        </div>
+      </div>
+      <div class="nav-right">
+        <div class="date-badge">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+            <path d="M3 10H21" stroke="currentColor" stroke-width="2"/>
+            <path d="M8 2V6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path d="M16 2V6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          {{ currentDate | date:'EEEE, MMM d, yyyy' }}
+        </div>
+        <div class="time-badge">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+            <path d="M12 6V12L16 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          {{ currentTime }}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="attendance-container">
+    <!-- Quick Stats Cards -->
+    <div class="stats-grid">
+      <div class="stat-card stat-card-primary">
+        <div class="stat-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <div class="stat-value">{{ getTodayClockIns() }}</div>
+          <div class="stat-label">Clock Ins Today</div>
+        </div>
+      </div>
+
+      <div class="stat-card stat-card-success">
+        <div class="stat-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <div class="stat-value">{{ getTodayClockOuts() }}</div>
+          <div class="stat-label">Clock Outs Today</div>
+        </div>
+      </div>
+
+      <div class="stat-card stat-card-warning">
+        <div class="stat-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm1-13h-2v6h2V7zm0 8h-2v2h2v-2z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <div class="stat-value">{{ getLateCheckins() }}</div>
+          <div class="stat-label">Late Check-ins</div>
+        </div>
+      </div>
+
+      <div class="stat-card stat-card-info">
+        <div class="stat-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm1-13h-2v6h2V7zm0 8h-2v2h2v-2z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <div class="stat-value">{{ getPendingCheckouts() }}</div>
+          <div class="stat-label">Pending Checkouts</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Entry Form -->
+    <div class="main-card">
+      <div class="card-header">
+        <h2>
+          <span class="header-icon">📋</span>
+          Manual Attendance Entry
+        </h2>
+        <p class="header-subtitle">Record attendance when biometric device is unavailable</p>
+      </div>
+
+      <!-- Instructions Panel -->
+      <div class="instructions-panel" *ngIf="showInstructions">
+        <div class="instructions-header">
+          <h4>Quick Guide</h4>
+          <button class="close-btn" (click)="showInstructions = false">×</button>
+        </div>
+        <div class="instructions-content">
+          <div class="instruction-item">
+            <span class="step-number">1</span>
+            <div>
+              <strong>Clock In:</strong> Select employee, choose "Clock In", and submit to record arrival time.
+            </div>
+          </div>
+          <div class="instruction-item">
+            <span class="step-number">2</span>
+            <div>
+              <strong>Clock Out:</strong> Select the SAME employee, choose "Clock Out", and submit to record departure time.
+            </div>
+          </div>
+          <div class="instruction-item">
+            <span class="step-number">3</span>
+            <div>
+              <strong>Auto Calculation:</strong> System automatically calculates work hours, overtime, and late check-ins.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <form [formGroup]="attendanceForm" (ngSubmit)="onSubmit()">
+        <!-- Employee Selection Section -->
+        <div class="form-section">
+          <div class="section-title">Employee Information</div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="employee">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" class="label-icon">
+                  <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" fill="currentColor"/>
+                </svg>
+                Employee
+                <span class="required">*</span>
+              </label>
+              <div class="custom-select-wrapper">
+                <select
+                  id="employee"
+                  formControlName="empCode"
+                  class="form-control custom-select"
+                  [class.is-invalid]="isFieldInvalid('empCode')">
+                  <option value="">-- Select Employee --</option>
+                  <optgroup label="Bhutanese Employees">
+                    <option *ngFor="let emp of getBhutaneseEmployees()" [value]="emp.code">
+                      {{emp.code}} - {{emp.name}}
+                    </option>
+                  </optgroup>
+                  <!-- <optgroup label="Nepalese Employees">
+                    <option *ngFor="let emp of getNepaleseEmployees()" [value]="emp.code">
+                      {{emp.code}} - {{emp.name}}
+                    </option>
+                  </optgroup> -->
+                </select>
+                <span class="select-arrow">▼</span>
+              </div>
+              <div class="error-message" *ngIf="isFieldInvalid('empCode')">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" fill="currentColor"/>
+                </svg>
+                Please select an employee
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="department">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" class="label-icon">
+                  <path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z" fill="currentColor"/>
+                </svg>
+                Department
+              </label>
+              <input
+                type="text"
+                id="department"
+                formControlName="department"
+                class="form-control"
+                placeholder="Auto-filled based on employee"
+                readonly>
+            </div>
+          </div>
+        </div>
+
+        <!-- Time Entry Section -->
+        <div class="form-section">
+          <div class="section-title">Time Recording</div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="date">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" class="label-icon">
+                  <rect x="3" y="4" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+                  <path d="M3 10H21" stroke="currentColor" stroke-width="2"/>
+                </svg>
+                Date
+                <span class="required">*</span>
+              </label>
+              <input
+                type="date"
+                id="date"
+                formControlName="date"
+                class="form-control"
+                [max]="maxDate"
+                [class.is-invalid]="isFieldInvalid('date')">
+              <div class="error-message" *ngIf="isFieldInvalid('date')">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" fill="currentColor"/>
+                </svg>
+                <span *ngIf="attendanceForm.get('date')?.errors?.['required']">Date is required</span>
+                <span *ngIf="attendanceForm.get('date')?.errors?.['invalidDate']">Only today's date is allowed</span>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="clockType">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" class="label-icon">
+                  <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7-.8 1.3z" fill="currentColor"/>
+                </svg>
+                Action Type
+                <span class="required">*</span>
+              </label>
+              <div class="radio-group">
+                <label class="radio-card" [class.selected]="attendanceForm.get('clockType')?.value === 'clockIn'">
+                  <input
+                    type="radio"
+                    formControlName="clockType"
+                    value="clockIn">
+                  <div class="radio-content">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                      <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z" fill="currentColor"/>
+                    </svg>
+                    <span>Clock In</span>
+                  </div>
+                </label>
+                <label class="radio-card" [class.selected]="attendanceForm.get('clockType')?.value === 'clockOut'">
+                  <input
+                    type="radio"
+                    formControlName="clockType"
+                    value="clockOut">
+                  <div class="radio-content">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                      <path d="M10.09 15.59L11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-2.58 2.59zM19 3H5c-1.11 0-2 .9-2 2v4h2V5h14v14H5v-4H3v4c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" fill="currentColor"/>
+                    </svg>
+                    <span>Clock Out</span>
+                  </div>
+                </label>
+              </div>
+              <div class="error-message" *ngIf="isFieldInvalid('clockType')">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" fill="currentColor"/>
+                </svg>
+                Please select clock type
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="time">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" class="label-icon">
+                  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/>
+                  <path d="M12 6V12L16 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                Time
+                <span class="auto-badge">AUTO</span>
+              </label>
+              <div class="time-display-wrapper">
+                <input
+                  type="text"
+                  id="time"
+                  formControlName="time"
+                  class="form-control time-display"
+                  readonly>
+                <div class="time-indicator"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Remarks Section -->
+        <div class="form-section">
+          <div class="form-group full-width">
+            <label for="remarks">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" class="label-icon">
+                <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" fill="currentColor"/>
+              </svg>
+              Remarks
+              <span class="optional-badge">Optional</span>
+            </label>
+            <textarea
+              id="remarks"
+              formControlName="remarks"
+              class="form-control"
+              rows="3"
+              placeholder="Add any additional notes or reasons for manual entry..."></textarea>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="button-group">
+          <button type="button" class="btn btn-ghost" (click)="showInstructions = !showInstructions">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z" fill="currentColor"/>
+            </svg>
+            Help
+          </button>
+          <button type="button" class="btn btn-secondary" (click)="resetForm()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" fill="currentColor"/>
+            </svg>
+            Reset Form
+          </button>
+          <button type="submit" class="btn btn-primary" [disabled]="attendanceForm.invalid || isSubmitting">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" *ngIf="!isSubmitting">
+              <path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z" fill="currentColor"/>
+            </svg>
+            <span class="spinner" *ngIf="isSubmitting"></span>
+            {{ isSubmitting ? 'Saving...' : 'Save Attendance' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Alerts -->
+    <div class="alert alert-success" *ngIf="successMessage">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="currentColor"/>
+      </svg>
+      <div>
+        <strong>Success!</strong>
+        <p>{{ successMessage }}</p>
+      </div>
+    </div>
+
+    <div class="alert alert-error" *ngIf="errorMessage">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" fill="currentColor"/>
+      </svg>
+      <div>
+        <strong>Error</strong>
+        <p>{{ errorMessage }}</p>
+      </div>
+    </div>
+
+    <!-- Today's Records -->
+    <div class="records-card" *ngIf="todayRecords.length > 0">
+      <div class="card-header">
+        <h3>
+          <span class="header-icon">📊</span>
+          Today's Attendance Records
+        </h3>
+        <div class="header-actions">
+          <button class="btn-icon" (click)="exportToCSV()" title="Export to CSV">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" fill="currentColor"/>
+            </svg>
+          </button>
+          <button class="btn-icon" (click)="refreshData()" title="Refresh">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="currentColor"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="modern-table">
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Emp Code</th>
+              <th>Employee</th>
+              <th>Department</th>
+              <th>Clock In</th>
+              <th>Clock Out</th>
+              <th>Late</th>
+              <th>Total Hours</th>
+              <th>Overtime</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let record of todayRecords" [class.pending-checkout]="record.clockIn && !record.clockOut">
+              <td>
+                <span class="status-badge" [ngClass]="getStatusClass(record)">
+                  {{ getStatus(record) }}
+                </span>
+              </td>
+              <td class="emp-code">{{ record.empCode }}</td>
+              <td class="employee-name">
+                <div class="employee-avatar">{{ getInitials(record.employee) }}</div>
+                {{ record.employee }}
+              </td>
+              <td>
+                <span class="dept-badge">{{ record.department }}</span>
+              </td>
+              <td class="time-cell">
+                <span *ngIf="record.clockIn" class="time-value clock-in">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                    <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2z" fill="currentColor"/>
+                  </svg>
+                  {{ record.clockIn }}
+                </span>
+                <span *ngIf="!record.clockIn" class="no-data">--:--</span>
+              </td>
+              <td class="time-cell">
+                <span *ngIf="record.clockOut" class="time-value clock-out">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                    <path d="M10.09 15.59L11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-2.58 2.59z" fill="currentColor"/>
+                  </svg>
+                  {{ record.clockOut }}
+                </span>
+                <span *ngIf="!record.clockOut" class="no-data">--:--</span>
+              </td>
+              <td>
+                <span class="late-badge" *ngIf="record.lateCheckIn !== '00:00'">
+                  {{ record.lateCheckIn }}
+                </span>
+                <span *ngIf="record.lateCheckIn === '00:00'" class="on-time">On Time</span>
+              </td>
+              <td>
+                <span class="hours-value">{{ record.totalWorkHours }}</span>
+              </td>
+              <td>
+                <span class="overtime-badge" *ngIf="record.overTime !== '00:00'">
+                  +{{ record.overTime }}
+                </span>
+                <span *ngIf="record.overTime === '00:00'" class="no-overtime">--</span>
+              </td>
+              <td>
+                <div class="action-buttons">
+                  <button
+                    class="btn-action edit"
+                    (click)="editRecord(record)"
+                    title="Edit">
+                    ✏️
+                  </button>
+                  <button
+                    class="btn-action delete"
+                    (click)="deleteRecord(record.id)"
+                    title="Delete">
+                    🗑️
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div class="empty-state" *ngIf="todayRecords.length === 0">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none">
+        <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zM6 20V4h7v5h5v11H6z" fill="currentColor" opacity="0.3"/>
+        <path d="M8 15h8v2H8zm0-4h8v2H8z" fill="currentColor" opacity="0.5"/>
+      </svg>
+      <h3>No Records Yet</h3>
+      <p>Start recording attendance by filling out the form above</p>
+    </div>
+  </div>
+</div>

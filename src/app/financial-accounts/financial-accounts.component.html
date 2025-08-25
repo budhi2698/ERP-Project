@@ -1,0 +1,562 @@
+<!-- Financial Accounts Module -->
+<div class="financial-accounts-container">
+  <!-- Header -->
+  <div class="module-header">
+    <div class="header-content">
+      <h1 class="module-title">
+        <i class="fas fa-calculator"></i>
+        Financial Accounts
+      </h1>
+      <div class="header-actions">
+        <button class="btn btn-outline" (click)="exportData()">
+          <i class="fas fa-download"></i> Export Data
+        </button>
+        <label class="btn btn-outline">
+          <i class="fas fa-upload"></i> Import Data
+          <input type="file" accept=".json" (change)="importData($event)" style="display: none;">
+        </label>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="tab-navigation">
+      <button
+        class="tab-btn"
+        [class.active]="activeTab === 'chart-of-accounts'"
+        (click)="setActiveTab('chart-of-accounts')">
+        Chart of Accounts
+      </button>
+      <button
+        class="tab-btn"
+        [class.active]="activeTab === 'journal-entries'"
+        (click)="setActiveTab('journal-entries')">
+        Journal Entries
+      </button>
+      <button
+        class="tab-btn"
+        [class.active]="activeTab === 'reports'"
+        (click)="setActiveTab('reports')">
+        Financial Reports
+      </button>
+    </div>
+  </div>
+
+  <!-- Chart of Accounts Tab -->
+  <div class="tab-content" [class.active]="activeTab === 'chart-of-accounts'">
+    <div class="content-header">
+      <h2>Chart of Accounts</h2>
+      <div class="actions">
+        <div class="search-box">
+          <i class="fas fa-search"></i>
+          <input
+            type="text"
+            placeholder="Search accounts..."
+            [(ngModel)]="searchTerm"
+            (input)="searchAccounts()">
+        </div>
+        <button class="btn btn-primary" (click)="openAccountForm()">
+          <i class="fas fa-plus"></i> Add Account
+        </button>
+      </div>
+    </div>
+
+    <div class="data-table-container">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Account Name</th>
+            <th>Type</th>
+            <th>Balance</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let account of filteredAccounts">
+            <td>{{ account.code }}</td>
+            <td>{{ account.name }}</td>
+            <td>
+              <span class="badge" [class]="getAccountTypeClass(account.type)">
+                {{ account.type }}
+              </span>
+            </td>
+            <td class="amount">{{ formatCurrency(account.balance) }}</td>
+            <td>
+              <span class="status" [class.active]="account.isActive" [class.inactive]="!account.isActive">
+                {{ account.isActive ? 'Active' : 'Inactive' }}
+              </span>
+            </td>
+            <td>
+              <div class="action-buttons">
+                <button class="btn-icon" (click)="editAccount(account)" title="Edit">
+                  <i class="fas fa-edit"></i>
+                </button>
+                <button class="btn-icon delete" (click)="deleteAccount(account.id)" title="Delete">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Account Form Modal -->
+    <div class="modal-overlay" [class.active]="showAccountForm" (click)="closeAccountForm()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>{{ editingAccount ? 'Edit Account' : 'Add New Account' }}</h3>
+          <button class="btn-close" (click)="closeAccountForm()">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+
+        <form class="form">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Account Code *</label>
+              <input type="text" [(ngModel)]="accountForm.code" name="code" required>
+            </div>
+            <div class="form-group">
+              <label>Account Name *</label>
+              <input type="text" [(ngModel)]="accountForm.name" name="name" required>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Account Type *</label>
+              <select [(ngModel)]="accountForm.type" name="type" required>
+                <option value="Asset">Asset</option>
+                <option value="Liability">Liability</option>
+                <option value="Equity">Equity</option>
+                <option value="Revenue">Revenue</option>
+                <option value="Expense">Expense</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Opening Balance</label>
+              <input type="number" [(ngModel)]="accountForm.balance" name="balance" step="0.01">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" [(ngModel)]="accountForm.isActive" name="isActive">
+              <span class="checkmark"></span>
+              Active Account
+            </label>
+          </div>
+        </form>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" (click)="closeAccountForm()">Cancel</button>
+          <button class="btn btn-primary" (click)="saveAccount()">
+            {{ editingAccount ? 'Update Account' : 'Save Account' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Journal Entries Tab -->
+  <div class="tab-content" [class.active]="activeTab === 'journal-entries'">
+    <div class="content-header">
+      <h2>Journal Entries</h2>
+      <div class="actions">
+        <div class="search-box">
+          <i class="fas fa-search"></i>
+          <input
+            type="text"
+            placeholder="Search entries..."
+            [(ngModel)]="journalSearchTerm"
+            (input)="searchJournalEntries()">
+        </div>
+        <button class="btn btn-primary" (click)="openJournalForm(); generateReference()">
+          <i class="fas fa-plus"></i> New Journal Entry
+        </button>
+      </div>
+    </div>
+
+    <div class="data-table-container">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Reference</th>
+            <th>Description</th>
+            <th>Total Debit</th>
+            <th>Total Credit</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let journal of filteredJournalEntries">
+            <td>{{ formatDate(journal.date) }}</td>
+            <td>{{ journal.reference }}</td>
+            <td>{{ journal.description }}</td>
+            <td class="amount">{{ formatCurrency(journal.totalDebit) }}</td>
+            <td class="amount">{{ formatCurrency(journal.totalCredit) }}</td>
+            <td>
+              <span class="badge" [class]="getStatusClass(journal.status)">
+                {{ journal.status }}
+              </span>
+            </td>
+            <td>
+              <div class="action-buttons">
+                <button
+                  class="btn-icon"
+                  (click)="editJournalEntry(journal)"
+                  title="Edit"
+                  [disabled]="journal.status === 'Posted'">
+                  <i class="fas fa-edit"></i>
+                </button>
+                <button
+                  class="btn-icon success"
+                  (click)="postJournalEntry(journal.id)"
+                  title="Post"
+                  [disabled]="journal.status === 'Posted'"
+                  *ngIf="journal.status === 'Draft'">
+                  <i class="fas fa-check"></i>
+                </button>
+                <button
+                  class="btn-icon delete"
+                  (click)="deleteJournalEntry(journal.id)"
+                  title="Delete"
+                  [disabled]="journal.status === 'Posted'">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Journal Entry Form Modal -->
+    <div class="modal-overlay large" [class.active]="showJournalForm" (click)="closeJournalForm()">
+      <div class="modal-content" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h3>{{ editingJournal ? 'Edit Journal Entry' : 'New Journal Entry' }}</h3>
+          <button class="btn-close" (click)="closeJournalForm()">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+
+        <form class="form">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Date *</label>
+              <input type="date" [(ngModel)]="journalForm.date" name="date" required>
+            </div>
+            <div class="form-group">
+              <label>Reference *</label>
+              <input type="text" [(ngModel)]="journalForm.reference" name="reference" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Description *</label>
+            <textarea [(ngModel)]="journalForm.description" name="description" rows="2" required></textarea>
+          </div>
+
+          <!-- Entry Lines -->
+          <div class="journal-entries-section">
+            <h4>Entry Lines</h4>
+
+            <!-- Add Entry Line Form -->
+            <div class="entry-line-form">
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Account</label>
+                  <select [(ngModel)]="entryLineForm.accountId" name="accountId">
+                    <option value="">Select Account</option>
+                    <option
+                      *ngFor="let account of getActiveAccounts()"
+                      [value]="account.id">
+                      {{ account.code }} - {{ account.name }}
+                    </option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Debit</label>
+                  <input
+                    type="number"
+                    [(ngModel)]="entryLineForm.debit"
+                    name="debit"
+                    step="0.01"
+                    (input)="entryLineForm.credit = 0">
+                </div>
+                <div class="form-group">
+                  <label>Credit</label>
+                  <input
+                    type="number"
+                    [(ngModel)]="entryLineForm.credit"
+                    name="credit"
+                    step="0.01"
+                    (input)="entryLineForm.debit = 0">
+                </div>
+                <div class="form-group">
+                  <label>Description</label>
+                  <input type="text" [(ngModel)]="entryLineForm.description" name="lineDescription">
+                </div>
+                <div class="form-group">
+                  <button type="button" class="btn btn-primary" (click)="addEntryLine()">
+                    <i class="fas fa-plus"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Entry Lines Table -->
+            <div class="entry-lines-table" *ngIf="journalForm.entries.length > 0">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Account</th>
+                    <th>Description</th>
+                    <th>Debit</th>
+                    <th>Credit</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let entry of journalForm.entries; let i = index">
+                    <td>{{ entry.accountCode }} - {{ entry.accountName }}</td>
+                    <td>{{ entry.description }}</td>
+                    <td class="amount">{{ entry.debit > 0 ? formatCurrency(entry.debit) : '' }}</td>
+                    <td class="amount">{{ entry.credit > 0 ? formatCurrency(entry.credit) : '' }}</td>
+                    <td>
+                      <button class="btn-icon delete" (click)="removeEntryLine(i)">
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr class="totals-row">
+                    <td colspan="2"><strong>Totals</strong></td>
+                    <td class="amount"><strong>{{ formatCurrency(journalForm.totalDebit || 0) }}</strong></td>
+                    <td class="amount"><strong>{{ formatCurrency(journalForm.totalCredit || 0) }}</strong></td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+
+              <div class="balance-check" [class.balanced]="isBalanced(journalForm.totalDebit || 0, journalForm.totalCredit || 0)">
+                <i class="fas fa-balance-scale"></i>
+                <span>
+                  {{ isBalanced(journalForm.totalDebit || 0, journalForm.totalCredit || 0) ? 'Balanced' : 'Out of Balance' }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </form>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" (click)="closeJournalForm()">Cancel</button>
+          <button
+            class="btn btn-primary"
+            (click)="saveJournalEntry()"
+            [disabled]="!isBalanced(journalForm.totalDebit || 0, journalForm.totalCredit || 0)">
+            {{ editingJournal ? 'Update Entry' : 'Save Entry' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Financial Reports Tab -->
+  <div class="tab-content" [class.active]="activeTab === 'reports'">
+    <div class="content-header">
+      <h2>Financial Reports</h2>
+    </div>
+
+    <div class="reports-container">
+      <!-- Report Navigation -->
+      <div class="report-tabs">
+        <button
+          class="report-tab"
+          [class.active]="activeReportTab === 'trial-balance'"
+          (click)="setActiveReportTab('trial-balance')">
+          Trial Balance
+        </button>
+        <button
+          class="report-tab"
+          [class.active]="activeReportTab === 'balance-sheet'"
+          (click)="setActiveReportTab('balance-sheet')">
+          Balance Sheet
+        </button>
+        <button
+          class="report-tab"
+          [class.active]="activeReportTab === 'profit-loss'"
+          (click)="setActiveReportTab('profit-loss')">
+          Profit & Loss
+        </button>
+      </div>
+
+      <!-- Trial Balance Report -->
+      <div class="report-section" [class.active]="activeReportTab === 'trial-balance'">
+        <div class="report-header">
+          <h3>Trial Balance</h3>
+          <div class="report-date">As of {{ getCurrentDate() }}</div>
+        </div>
+
+        <div class="report-table">
+          <table class="financial-report">
+            <thead>
+              <tr>
+                <th>Account Code</th>
+                <th>Account Name</th>
+                <th>Debit</th>
+                <th>Credit</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of trialBalanceData">
+                <td>{{ item.code }}</td>
+                <td>{{ item.name }}</td>
+                <td class="amount">{{ item.debit > 0 ? formatCurrency(item.debit) : '' }}</td>
+                <td class="amount">{{ item.credit > 0 ? formatCurrency(item.credit) : '' }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="total-row">
+                <td colspan="2"><strong>Total</strong></td>
+                <td class="amount">
+                  <strong>{{ formatCurrency(getTotalDebitTrialBalance()) }}</strong>
+                </td>
+                <td class="amount">
+                  <strong>{{ formatCurrency(getTotalCreditTrialBalance()) }}</strong>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Balance Sheet Report -->
+      <div class="report-section" [class.active]="activeReportTab === 'balance-sheet'">
+        <div class="report-header">
+          <h3>Balance Sheet</h3>
+          <div class="report-date">As of {{ getCurrentDate() }}</div>
+        </div>
+
+        <div class="balance-sheet-container">
+          <div class="balance-sheet-section">
+            <h4>ASSETS</h4>
+            <table class="financial-report">
+              <tbody>
+                <tr *ngFor="let asset of balanceSheetData.assets">
+                  <td>{{ asset.name }}</td>
+                  <td class="amount">{{ formatCurrency(asset.amount) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="total-row">
+                  <td><strong>Total Assets</strong></td>
+                  <td class="amount"><strong>{{ formatCurrency(balanceSheetData.totalAssets) }}</strong></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="balance-sheet-section">
+            <h4>LIABILITIES</h4>
+            <table class="financial-report">
+              <tbody>
+                <tr *ngFor="let liability of balanceSheetData.liabilities">
+                  <td>{{ liability.name }}</td>
+                  <td class="amount">{{ formatCurrency(liability.amount) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="total-row">
+                  <td><strong>Total Liabilities</strong></td>
+                  <td class="amount"><strong>{{ formatCurrency(balanceSheetData.totalLiabilities) }}</strong></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="balance-sheet-section">
+            <h4>EQUITY</h4>
+            <table class="financial-report">
+              <tbody>
+                <tr *ngFor="let equity of balanceSheetData.equity">
+                  <td>{{ equity.name }}</td>
+                  <td class="amount">{{ formatCurrency(equity.amount) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="total-row">
+                  <td><strong>Total Equity</strong></td>
+                  <td class="amount"><strong>{{ formatCurrency(balanceSheetData.totalEquity) }}</strong></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Profit & Loss Report -->
+      <div class="report-section" [class.active]="activeReportTab === 'profit-loss'">
+        <div class="report-header">
+          <h3>Profit & Loss Statement</h3>
+          <div class="report-date">For the period ending {{ getCurrentDate() }}</div>
+        </div>
+
+        <div class="profit-loss-container">
+          <div class="profit-loss-section">
+            <h4>REVENUE</h4>
+            <table class="financial-report">
+              <tbody>
+                <tr *ngFor="let revenue of profitLossData.revenue">
+                  <td>{{ revenue.name }}</td>
+                  <td class="amount">{{ formatCurrency(revenue.amount) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="total-row">
+                  <td><strong>Total Revenue</strong></td>
+                  <td class="amount"><strong>{{ formatCurrency(profitLossData.totalRevenue) }}</strong></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="profit-loss-section">
+            <h4>EXPENSES</h4>
+            <table class="financial-report">
+              <tbody>
+                <tr *ngFor="let expense of profitLossData.expenses">
+                  <td>{{ expense.name }}</td>
+                  <td class="amount">{{ formatCurrency(expense.amount) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="total-row">
+                  <td><strong>Total Expenses</strong></td>
+                  <td class="amount"><strong>{{ formatCurrency(profitLossData.totalExpenses) }}</strong></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="net-income-section">
+            <table class="financial-report">
+              <tbody>
+                <tr class="net-income-row" [class.profit]="profitLossData.netIncome > 0" [class.loss]="profitLossData.netIncome < 0">
+                  <td><strong>{{ profitLossData.netIncome >= 0 ? 'Net Profit' : 'Net Loss' }}</strong></td>
+                  <td class="amount"><strong>{{ formatCurrency(getAbsoluteValue(profitLossData.netIncome)) }}</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

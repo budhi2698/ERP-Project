@@ -1,0 +1,807 @@
+<div class="manufacturing-container">
+  <!-- Header -->
+  <div class="header">
+    <h1 class="page-title">Manufacturing Management System</h1>
+    <p class="subtitle">Ferro Manufacturing ERP Module</p>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div class="nav-tabs">
+    <button class="tab-button" [class.active]="activeTab === 'dashboard'" (click)="setActiveTab('dashboard')">
+      Dashboard
+    </button>
+    <button class="tab-button" [class.active]="activeTab === 'workorders'" (click)="setActiveTab('workorders')">
+      Work Orders
+    </button>
+    <button class="tab-button" [class.active]="activeTab === 'production'" (click)="setActiveTab('production')">
+      Start Production
+    </button>
+    <button class="tab-button" [class.active]="activeTab === 'products'" (click)="setActiveTab('products')">
+      Products
+    </button>
+    <button class="tab-button" [class.active]="activeTab === 'inventory'" (click)="setActiveTab('inventory')">
+      Inventory
+    </button>
+    <button class="tab-button" [class.active]="activeTab === 'lines'" (click)="setActiveTab('lines')">
+      Production Lines
+    </button>
+    <button class="tab-button" [class.active]="activeTab === 'quality'" (click)="setActiveTab('quality')">
+      Quality Control
+    </button>
+  </div>
+
+  <!-- Dashboard Tab -->
+  <div class="tab-content" *ngIf="activeTab === 'dashboard'">
+    <div class="dashboard-grid">
+      <!-- Metrics Cards -->
+      <div class="metric-card">
+        <div class="metric-icon blue">
+          <i class="icon-layers"></i>
+        </div>
+        <div class="metric-content">
+          <h3>{{ metrics.totalOrders }}</h3>
+          <p>Total Orders</p>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon green">
+          <i class="icon-check"></i>
+        </div>
+        <div class="metric-content">
+          <h3>{{ metrics.completedOrders }}</h3>
+          <p>Completed</p>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon orange">
+          <i class="icon-clock"></i>
+        </div>
+        <div class="metric-content">
+          <h3>{{ metrics.pendingOrders }}</h3>
+          <p>Pending</p>
+        </div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-icon purple">
+          <i class="icon-activity"></i>
+        </div>
+        <div class="metric-content">
+          <h3>{{ metrics.efficiency.toFixed(1) }}%</h3>
+          <p>Efficiency</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Production Overview -->
+    <div class="section-card">
+      <h2 class="section-title">Production Overview</h2>
+      <div class="production-stats">
+        <div class="stat-item">
+          <span class="stat-label">Total Production:</span>
+          <span class="stat-value">{{ metrics.totalProduction }} units</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Active Productions:</span>
+          <span class="stat-value">{{ getActiveProductions().length }}</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Defect Rate:</span>
+          <span class="stat-value" [class.text-danger]="metrics.defectRate > 5">
+            {{ metrics.defectRate.toFixed(2) }}%
+          </span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">Inventory Value:</span>
+          <span class="stat-value">Nu. {{ metrics.inventoryValue.toLocaleString() }}</span>
+        </div>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="quick-actions">
+        <h3 class="subsection-title">Quick Actions</h3>
+        <div class="action-cards">
+          <div class="action-card" (click)="setActiveTab('workorders')">
+            <div class="action-icon">📋</div>
+            <div class="action-text">
+              <strong>Create Work Order</strong>
+              <p>Plan new production</p>
+            </div>
+          </div>
+          <div class="action-card" (click)="setActiveTab('production')">
+            <div class="action-icon">🏭</div>
+            <div class="action-text">
+              <strong>Start Production</strong>
+              <p>{{ getPendingWorkOrders().length }} orders pending</p>
+            </div>
+          </div>
+          <div class="action-card" (click)="setActiveTab('inventory')">
+            <div class="action-icon">📦</div>
+            <div class="action-text">
+              <strong>Check Inventory</strong>
+              <p>{{ getLowStockItems().length }} items low</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Low Stock Alert -->
+    <div class="section-card" *ngIf="getLowStockItems().length > 0">
+      <h2 class="section-title">Low Stock Alert</h2>
+      <div class="alert alert-warning">
+        <strong>Attention:</strong> The following items are below minimum stock levels:
+      </div>
+      <div class="low-stock-list">
+        <div class="low-stock-item" *ngFor="let item of getLowStockItems()">
+          <span class="item-name">{{ item.name }}</span>
+          <span class="item-stock">Current: {{ item.currentStock }} {{ item.unit }} (Min: {{ item.minStock }})</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Work Orders -->
+    <div class="section-card">
+      <h2 class="section-title">Recent Work Orders</h2>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Order #</th>
+              <th>Product</th>
+              <th>Quantity</th>
+              <th>Status</th>
+              <th>Due Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let order of workOrders.slice(0, 5)">
+              <td>{{ order.orderNumber }}</td>
+              <td>{{ order.productName }}</td>
+              <td>{{ order.quantity }}</td>
+              <td>
+                <span class="badge" [ngClass]="getStatusColor(order.status)">
+                  {{ order.status }}
+                </span>
+              </td>
+              <td>{{ order.dueDate }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Work Orders Tab -->
+  <div class="tab-content" *ngIf="activeTab === 'workorders'">
+    <div class="section-header">
+      <h2>Work Orders Management</h2>
+      <button class="btn btn-primary" (click)="showWorkOrderForm = true">
+        + New Work Order
+      </button>
+    </div>
+
+    <!-- Filters -->
+    <div class="filters-bar">
+      <input type="text" class="form-control search-input" placeholder="Search orders..."
+             [(ngModel)]="searchTerm">
+      <select class="form-control filter-select" [(ngModel)]="filterStatus">
+        <option value="all">All Status</option>
+        <option value="Pending">Pending</option>
+        <option value="In Progress">In Progress</option>
+        <option value="Quality Check">Quality Check</option>
+        <option value="Completed">Completed</option>
+        <option value="On Hold">On Hold</option>
+      </select>
+    </div>
+
+    <!-- Work Order Form -->
+    <div class="form-modal" *ngIf="showWorkOrderForm">
+      <div class="form-card">
+        <h3>Create Work Order</h3>
+        <form>
+          <div class="form-group">
+            <label>Product</label>
+            <select class="form-control" [(ngModel)]="newWorkOrder.productId" name="productId">
+              <option value="">Select Product</option>
+              <option *ngFor="let product of products" [value]="product.id">
+                {{ product.name }} ({{ product.sku }})
+              </option>
+            </select>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Quantity</label>
+              <input type="number" class="form-control" [(ngModel)]="newWorkOrder.quantity" name="quantity">
+            </div>
+            <div class="form-group">
+              <label>Priority</label>
+              <select class="form-control" [(ngModel)]="newWorkOrder.priority" name="priority">
+                <option value="Low">Low</option>
+                <option value="Medium">Medium</option>
+                <option value="High">High</option>
+                <option value="Urgent">Urgent</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Start Date</label>
+              <input type="date" class="form-control" [(ngModel)]="newWorkOrder.startDate" name="startDate">
+            </div>
+            <div class="form-group">
+              <label>Due Date</label>
+              <input type="date" class="form-control" [(ngModel)]="newWorkOrder.dueDate" name="dueDate">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Assigned To</label>
+            <input type="text" class="form-control" [(ngModel)]="newWorkOrder.assignedTo" name="assignedTo">
+          </div>
+          <div class="form-group">
+            <label>Notes</label>
+            <textarea class="form-control" rows="3" [(ngModel)]="newWorkOrder.notes" name="notes"></textarea>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" (click)="resetWorkOrderForm()">Cancel</button>
+            <button type="button" class="btn btn-primary" (click)="createWorkOrder()">Create Order</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Work Orders Table -->
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Order #</th>
+            <th>Product</th>
+            <th>Quantity</th>
+            <th>Priority</th>
+            <th>Status</th>
+            <th>Start Date</th>
+            <th>Due Date</th>
+            <th>Assigned To</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let order of getFilteredWorkOrders()">
+            <td>{{ order.orderNumber }}</td>
+            <td>{{ order.productName }}</td>
+            <td>{{ order.quantity }}</td>
+            <td>
+              <span [ngClass]="getPriorityColor(order.priority)">{{ order.priority }}</span>
+            </td>
+            <td>
+              <span class="badge" [ngClass]="getStatusColor(order.status)">
+                {{ order.status }}
+              </span>
+            </td>
+            <td>{{ order.startDate }}</td>
+            <td>{{ order.dueDate }}</td>
+            <td>{{ order.assignedTo }}</td>
+            <td>
+              <div class="action-buttons">
+                <button class="btn btn-sm btn-primary"
+                        *ngIf="order.status === 'Pending' || order.status === 'In Progress'"
+                        (click)="startProduction(order.id)">
+                  Start Production
+                </button>
+                <select class="form-control form-control-sm"
+                        (change)="updateWorkOrderStatus(order.id, $event.target.value)"
+                        [value]="order.status">
+                  <option value="Pending">Pending</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Quality Check">Quality Check</option>
+                  <option value="Completed">Completed</option>
+                  <option value="On Hold">On Hold</option>
+                </select>
+                <button class="btn btn-sm btn-danger" (click)="deleteWorkOrder(order.id)">Delete</button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Products Tab -->
+  <div class="tab-content" *ngIf="activeTab === 'products'">
+    <div class="section-header">
+      <h2>Product Catalog</h2>
+      <button class="btn btn-primary" (click)="showProductForm = true">
+        + Add Product
+      </button>
+    </div>
+
+    <!-- Product Form -->
+    <div class="form-modal" *ngIf="showProductForm">
+      <div class="form-card">
+        <h3>Add New Product</h3>
+        <form>
+          <div class="form-group">
+            <label>Product Name</label>
+            <input type="text" class="form-control" [(ngModel)]="newProduct.name" name="name">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>SKU</label>
+              <input type="text" class="form-control" [(ngModel)]="newProduct.sku" name="sku">
+            </div>
+            <div class="form-group">
+              <label>Category</label>
+              <input type="text" class="form-control" [(ngModel)]="newProduct.category" name="category">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Unit</label>
+              <input type="text" class="form-control" [(ngModel)]="newProduct.unit" name="unit">
+            </div>
+            <div class="form-group">
+              <label>Unit Cost (Nu)</label>
+              <input type="number" class="form-control" [(ngModel)]="newProduct.unitCost" name="unitCost">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Current Stock</label>
+              <input type="number" class="form-control" [(ngModel)]="newProduct.currentStock" name="currentStock">
+            </div>
+            <div class="form-group">
+              <label>Minimum Stock</label>
+              <input type="number" class="form-control" [(ngModel)]="newProduct.minStock" name="minStock">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" (click)="resetProductForm()">Cancel</button>
+            <button type="button" class="btn btn-primary" (click)="addProduct()">Add Product</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Products Table -->
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>Product Name</th>
+            <th>Category</th>
+            <th>Current Stock</th>
+            <th>Min Stock</th>
+            <th>Unit</th>
+            <th>Unit Cost</th>
+            <th>Total Value</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let product of products" [class.low-stock]="product.currentStock <= product.minStock">
+            <td>{{ product.sku }}</td>
+            <td>{{ product.name }}</td>
+            <td>{{ product.category }}</td>
+            <td>
+              {{ product.currentStock }}
+              <span *ngIf="product.currentStock <= product.minStock" class="badge badge-warning">Low</span>
+            </td>
+            <td>{{ product.minStock }}</td>
+            <td>{{ product.unit }}</td>
+            <td>Nu. {{ product.unitCost }}</td>
+            <td>Nu. {{ (product.currentStock * product.unitCost).toLocaleString() }}</td>
+            <td>
+              <button class="btn btn-sm btn-danger" (click)="deleteProduct(product.id)">Delete</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Inventory Tab -->
+  <div class="tab-content" *ngIf="activeTab === 'inventory'">
+    <div class="section-header">
+      <h2>Inventory Management</h2>
+      <button class="btn btn-primary" (click)="showInventoryForm = true">
+        + Add Item
+      </button>
+    </div>
+
+    <!-- Inventory Form -->
+    <div class="form-modal" *ngIf="showInventoryForm">
+      <div class="form-card">
+        <h3>Add Inventory Item</h3>
+        <form>
+          <div class="form-group">
+            <label>Item Name</label>
+            <input type="text" class="form-control" [(ngModel)]="newInventoryItem.itemName" name="itemName">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Category</label>
+              <select class="form-control" [(ngModel)]="newInventoryItem.category" name="category">
+                <option value="Raw Material">Raw Material</option>
+                <option value="Work in Progress">Work in Progress</option>
+                <option value="Finished Goods">Finished Goods</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Location</label>
+              <input type="text" class="form-control" [(ngModel)]="newInventoryItem.location" name="location">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Quantity</label>
+              <input type="number" class="form-control" [(ngModel)]="newInventoryItem.quantity" name="quantity">
+            </div>
+            <div class="form-group">
+              <label>Unit</label>
+              <input type="text" class="form-control" [(ngModel)]="newInventoryItem.unit" name="unit">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Min Level</label>
+              <input type="number" class="form-control" [(ngModel)]="newInventoryItem.minLevel" name="minLevel">
+            </div>
+            <div class="form-group">
+              <label>Max Level</label>
+              <input type="number" class="form-control" [(ngModel)]="newInventoryItem.maxLevel" name="maxLevel">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" (click)="resetInventoryForm()">Cancel</button>
+            <button type="button" class="btn btn-primary" (click)="addInventoryItem()">Add Item</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Inventory Table -->
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Item Name</th>
+            <th>Category</th>
+            <th>Quantity</th>
+            <th>Unit</th>
+            <th>Location</th>
+            <th>Min/Max Level</th>
+            <th>Last Updated</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of inventory">
+            <td>{{ item.itemName }}</td>
+            <td>
+              <span class="category-badge" [ngClass]="{
+                'raw-material': item.category === 'Raw Material',
+                'wip': item.category === 'Work in Progress',
+                'finished': item.category === 'Finished Goods'
+              }">{{ item.category }}</span>
+            </td>
+            <td>{{ item.quantity }}</td>
+            <td>{{ item.unit }}</td>
+            <td>{{ item.location }}</td>
+            <td>{{ item.minLevel }} / {{ item.maxLevel }}</td>
+            <td>{{ item.lastUpdated | date:'short' }}</td>
+            <td>
+              <span *ngIf="item.quantity <= item.minLevel" class="badge badge-danger">Low Stock</span>
+              <span *ngIf="item.quantity > item.minLevel && item.quantity < item.maxLevel" class="badge badge-success">Normal</span>
+              <span *ngIf="item.quantity >= item.maxLevel" class="badge badge-warning">Overstocked</span>
+            </td>
+            <td>
+              <button class="btn btn-sm btn-danger" (click)="deleteInventoryItem(item.id)">Delete</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Production Tab (Start Production) -->
+  <div class="tab-content" *ngIf="activeTab === 'production'">
+    <div class="section-header">
+      <h2>Production Management</h2>
+    </div>
+
+    <!-- Production Workflow Steps -->
+    <div class="workflow-steps">
+      <div class="step completed">
+        <div class="step-number">1</div>
+        <div class="step-label">Create Work Order</div>
+      </div>
+      <div class="step-connector"></div>
+      <div class="step active">
+        <div class="step-number">2</div>
+        <div class="step-label">Start Production</div>
+      </div>
+      <div class="step-connector"></div>
+      <div class="step">
+        <div class="step-number">3</div>
+        <div class="step-label">Monitor Progress</div>
+      </div>
+      <div class="step-connector"></div>
+      <div class="step">
+        <div class="step-number">4</div>
+        <div class="step-label">Complete & QC</div>
+      </div>
+    </div>
+
+    <!-- Start Production Button for Pending Orders -->
+    <div class="section-card" *ngIf="getPendingWorkOrders().length > 0">
+      <h3>Pending Work Orders Ready for Production</h3>
+      <div class="pending-orders-grid">
+        <div class="pending-order-card" *ngFor="let order of getPendingWorkOrders().slice(0, 4)">
+          <div class="order-header">
+            <strong>{{ order.orderNumber }}</strong>
+            <span class="badge" [ngClass]="getPriorityColor(order.priority)">{{ order.priority }}</span>
+          </div>
+          <div class="order-details">
+            <p>Product: {{ order.productName }}</p>
+            <p>Quantity: {{ order.quantity }} units</p>
+            <p>Due: {{ order.dueDate }}</p>
+          </div>
+          <button class="btn btn-primary btn-block" (click)="startProduction(order.id)">
+            Start Production
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Production Form Modal -->
+    <div class="form-modal" *ngIf="showProductionForm">
+      <div class="form-card large">
+        <h3>Start Production - {{ selectedWorkOrderForProduction?.productName }}</h3>
+        <form>
+          <div class="form-info">
+            <strong>Work Order:</strong> {{ selectedWorkOrderForProduction?.orderNumber }}<br>
+            <strong>Required Quantity:</strong> {{ selectedWorkOrderForProduction?.quantity }} units
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Production Line</label>
+              <select class="form-control" [(ngModel)]="newProduction.productionLineId" name="productionLineId">
+                <option value="">Select Production Line</option>
+                <option *ngFor="let line of productionLines"
+                        [value]="line.id"
+                        [disabled]="line.status !== 'Idle'">
+                  {{ line.name }} ({{ line.status }})
+                </option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Quantity to Produce</label>
+              <input type="number" class="form-control"
+                     [(ngModel)]="newProduction.quantityProduced"
+                     name="quantityProduced"
+                     [max]="selectedWorkOrderForProduction?.quantity">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Operator Name</label>
+              <input type="text" class="form-control" [(ngModel)]="newProduction.operatorName" name="operatorName">
+            </div>
+            <div class="form-group">
+              <label>Shift Number</label>
+              <select class="form-control" [(ngModel)]="newProduction.shiftNumber" name="shiftNumber">
+                <option value="1">Shift 1 (Morning)</option>
+                <option value="2">Shift 2 (Afternoon)</option>
+                <option value="3">Shift 3 (Night)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Raw Materials Consumed</label>
+            <button type="button" class="btn btn-sm btn-secondary mb-2" (click)="addMaterialToProduction()">
+              + Add Material
+            </button>
+            <div class="material-list" *ngFor="let material of newProduction.materialConsumed; let i = index">
+              <div class="material-row">
+                <select class="form-control" [(ngModel)]="material.materialId" name="material_{{i}}">
+                  <option value="">Select Material</option>
+                 <ng-container *ngFor="let item of inventory">
+  <option *ngIf="item.category === 'Raw Material'" [value]="item.id">
+    {{ item.itemName }} (Available: {{ item.quantity }} {{ item.unit }})
+  </option>
+</ng-container>
+
+                </select>
+                <input type="number" class="form-control"
+                       [(ngModel)]="material.quantity"
+                       name="quantity_{{i}}"
+                       placeholder="Quantity">
+                <button type="button" class="btn btn-sm btn-danger" (click)="removeMaterialFromProduction(i)">×</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Production Notes</label>
+            <textarea class="form-control" rows="3" [(ngModel)]="newProduction.notes" name="notes"></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" (click)="resetProductionForm()">Cancel</button>
+            <button type="button" class="btn btn-primary" (click)="recordProduction()">Start Production</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Active Productions -->
+    <div class="section-card">
+      <h3>Active Productions</h3>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Production ID</th>
+              <th>Product</th>
+              <th>Work Order</th>
+              <th>Quantity</th>
+              <th>Line</th>
+              <th>Operator</th>
+              <th>Shift</th>
+              <th>Start Time</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let production of getActiveProductions()">
+              <td>{{ production.id.slice(0, 8) }}</td>
+              <td>{{ production.productName }}</td>
+              <td>{{ production.workOrderId.slice(0, 8) }}</td>
+              <td>{{ production.quantityProduced }}</td>
+              <td>{{ getProductionLineName(production.productionLineId) }}</td>
+              <td>{{ production.operatorName }}</td>
+              <td>Shift {{ production.shiftNumber }}</td>
+              <td>{{ production.startTime | date:'short' }}</td>
+              <td>
+                <span class="badge badge-info">{{ production.status }}</span>
+              </td>
+              <td>
+                <button class="btn btn-sm btn-success" (click)="completeProduction(production.id)">
+                  Complete
+                </button>
+              </td>
+            </tr>
+            <tr *ngIf="getActiveProductions().length === 0">
+              <td colspan="10" class="text-center">No active productions</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Production History -->
+    <div class="section-card">
+      <h3>Production History</h3>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Production ID</th>
+              <th>Product</th>
+              <th>Quantity</th>
+              <th>Line</th>
+              <th>Operator</th>
+              <th>Start Time</th>
+              <th>End Time</th>
+              <th>Duration</th>
+              <th>Status</th>
+              <th>Quality</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let production of productionRecords.slice(-10).reverse()">
+              <td>{{ production.id.slice(0, 8) }}</td>
+              <td>{{ production.productName }}</td>
+              <td>{{ production.quantityProduced }}</td>
+              <td>{{ getProductionLineName(production.productionLineId) }}</td>
+              <td>{{ production.operatorName }}</td>
+              <td>{{ production.startTime | date:'short' }}</td>
+              <td>{{ production.endTime ? (production.endTime | date:'short') : '-' }}</td>
+              <td>{{ calculateDuration(production.startTime, production.endTime) }}</td>
+              <td>
+                <span class="badge" [ngClass]="getStatusColor(production.status)">
+                  {{ production.status }}
+                </span>
+              </td>
+              <td>
+                <span class="badge" [ngClass]="production.qualityPassed ? 'badge-success' : 'badge-warning'">
+                  {{ production.qualityPassed ? 'Passed' : 'Pending' }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Production Lines Tab -->
+  <div class="tab-content" *ngIf="activeTab === 'lines'">>
+    <div class="section-header">
+      <h2>Production Lines</h2>
+    </div>
+
+    <div class="production-lines-grid">
+      <div class="production-line-card" *ngFor="let line of productionLines">
+        <div class="line-header">
+          <h3>{{ line.name }}</h3>
+          <span class="badge" [ngClass]="getStatusColor(line.status)">{{ line.status }}</span>
+        </div>
+        <div class="line-metrics">
+          <div class="metric">
+            <span class="metric-label">Capacity:</span>
+            <span class="metric-value">{{ line.capacity }} units/day</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Efficiency:</span>
+            <span class="metric-value">{{ line.efficiency }}%</span>
+          </div>
+          <div class="metric" *ngIf="line.currentWorkOrder">
+            <span class="metric-label">Current Order:</span>
+            <span class="metric-value">{{ line.currentWorkOrder }}</span>
+          </div>
+        </div>
+        <div class="line-progress">
+          <div class="progress-bar">
+            <div class="progress-fill" [style.width.%]="line.efficiency"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quality Control Tab -->
+  <div class="tab-content" *ngIf="activeTab === 'quality'">
+    <div class="section-header">
+      <h2>Quality Control</h2>
+    </div>
+
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Check ID</th>
+            <th>Work Order</th>
+            <th>Inspector</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th>Defects</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let check of qualityChecks">
+            <td>{{ check.id.slice(0, 8) }}</td>
+            <td>{{ check.workOrderId }}</td>
+            <td>{{ check.inspector }}</td>
+            <td>{{ check.date }}</td>
+            <td>
+              <span class="badge" [ngClass]="getStatusColor(check.status)">{{ check.status }}</span>
+            </td>
+            <td>{{ check.defects }}</td>
+            <td>{{ check.notes }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
