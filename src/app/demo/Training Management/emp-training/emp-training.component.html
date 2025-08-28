@@ -66,8 +66,8 @@
             <td>{{ program.startDate | date:'mediumDate' }}</td>
             <td>{{ program.endDate | date:'mediumDate' }}</td>
             <td>
-              <span class="badge" [ngClass]="getStatusBadgeClass(program.status)">
-                {{ program.status || 'N/A' }}
+              <span class="badge" [ngClass]="getStatusBadgeClass(program.isActive)">
+                {{ program.isActive === true ? 'Active' : (program.isActive === false ? 'Inactive' : 'N/A') }}
               </span>
             </td>
             <td class="text-truncate" style="max-width: 150px;" title="{{ program.venue }}">
@@ -416,8 +416,8 @@
         <h6>Details</h6>
         <p class="mb-2">
           <strong>Status:</strong>
-          <span class="badge ms-2" [ngClass]="getStatusBadgeClass(currentTraining?.status)">
-            {{currentTraining?.status || 'N/A'}}
+          <span class="badge ms-2" [ngClass]="getStatusBadgeClass(currentTraining?.isActive)">
+            {{ currentTraining?.isActive === true ? 'Active' : (currentTraining?.isActive === false ? 'Inactive' : 'N/A') }}
           </span>
         </p>
         <p class="mb-2"><strong>Trainer:</strong> {{currentTraining?.trainerName || 'N/A'}}</p>

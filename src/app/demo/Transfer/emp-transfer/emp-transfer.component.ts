@@ -69,13 +69,21 @@ export class EmpTransferComponent implements OnInit, OnDestroy {
   errorMessage = '';
   
   // Status options
-  transferStatuses = [
+  private allStatuses = [
     'Pending',
     'Approved',
     'Rejected',
     'Completed',
     'Cancelled'
   ];
+
+  // Get status options based on form mode
+  getStatusOptions() {
+    if (this.isEditMode) {
+      return this.allStatuses.filter(status => status !== 'Pending');
+    }
+    return ['Pending'];
+  }
   
   // Get array of transfer type entries for template
   get transferTypeOptions(): {id: string, name: string}[] {
@@ -819,25 +827,25 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
   private initForm(): FormGroup {
     return this.fb.group({
       // Employee and transfer type
-      empId: [''],
-      transferTypeId: [null],
+      empId: ['', Validators.required],
+      transferTypeId: [null, Validators.required],
       
-      // From department details
-      fromDeptId: [{value: '', disabled: true}],
-      fromBranchId: [{value: '', disabled: true}],
-      fromPositionId: [{value: '', disabled: true}],
-      fromManagerId: [{value: '', disabled: true}],
+      // From department details - these will be auto-filled when employee is selected
+      fromDeptId: [''],  // Removed required as it will be auto-filled
+      fromBranchId: [''], // Removed required as it will be auto-filled
+      fromPositionId: [''],
+      fromManagerId: [''],
       
       // To department details
-      toDeptId: [null],
-      toBranchId: [{value: '', disabled: true}],
-      toPositionId: [{value: '', disabled: false}],
-      toManagerId: [{value: '', disabled: true}],
+      toDeptId: [null, Validators.required],
+      toBranchId: [''],
+      toPositionId: [''],
+      toManagerId: [''],
       
       // Transfer details
-      transferReason: [''],
-      effectiveDate: [null],
-      transferStatus: [null],
+      transferReason: ['', Validators.required],
+      effectiveDate: [null, Validators.required],
+      transferStatus: ['Pending', Validators.required],
       
       // Other fields
       isTemporary: [false],
@@ -976,17 +984,27 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
     // Mark all fields as touched to show validation messages
     this.markFormGroupTouched(this.form);
     
-    // Check if form is valid
-    if (this.form.invalid) {
+    // Check if required fields are filled
+    const requiredFields = ['empId', 'transferTypeId', 'toDeptId', 'transferReason', 'effectiveDate'];
+    const hasEmptyField = requiredFields.some(field => {
+      const value = this.form.get(field)?.value;
+      return value === null || value === undefined || value === '';
+    });
+    
+    if (hasEmptyField) {
       this.showError('Please fill in all required fields');
       return;
     }
     
-    // Check if all required fields are filled
-    if (!this.areRequiredFieldsFilled()) {
-      this.showError('Please fill in all required fields');
-      return;
-    }
+    // Prepare form data for submission
+    const transferData = {
+      ...this.form.getRawValue(),
+      // Ensure status is set to Pending for new transfers
+      transferStatus: this.isEditMode ? this.form.value.transferStatus : 'Pending',
+      // Set default values for required fields that might be disabled
+      fromDeptId: this.form.get('fromDeptId')?.value || this.currentTransfer?.fromDeptId || '',
+      fromBranchId: this.form.get('fromBranchId')?.value || this.currentTransfer?.fromBranchId || ''
+    };
     
     this.isSaving = true;
     
@@ -1019,34 +1037,25 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
       return;
     }
 
-    // Get current date in ISO format (YYYY-MM-DD)
-    const currentDate = new Date().toISOString().split('T')[0];
+    // If we get here, all validations passed
+    this.isSaving = true;
+    const currentDate = new Date().toISOString();
     
-    // Prepare the transfer data
-    const transferData: any = {
-      ...formData,
-      transferTypeId: transferTypeId,
-      effectiveDate: formatDate(formData.effectiveDate) || currentDate,
-      temporaryEndDate: formData.isTemporary ? formatDate(formData.temporaryEndDate) : null,
-      probationEndDate: formData.probationApplicable ? formatDate(formData.probationEndDate) : null,
-      consentDate: formData.employeeConsent ? formatDate(formData.consentDate) : null,
-      modifiedDate: new Date().toISOString(),
-      isTemporary: Boolean(formData.isTemporary),
-      probationApplicable: Boolean(formData.probationApplicable),
-      employeeConsent: Boolean(formData.employeeConsent),
-      relocationAllowance: Number(formData.relocationAllowance) || 0
+    // Format dates for submission
+    const formattedTransferData = {
+      ...transferData,
+      effectiveDate: transferData.effectiveDate ? new Date(transferData.effectiveDate).toISOString() : null,
+      temporaryEndDate: transferData.temporaryEndDate ? new Date(transferData.temporaryEndDate).toISOString() : null,
+      consentDate: transferData.consentDate ? new Date(transferData.consentDate).toISOString() : null,
+      probationEndDate: transferData.probationEndDate ? new Date(transferData.probationEndDate).toISOString() : null,
+      createdDate: this.isEditMode ? this.currentTransfer?.createdDate : currentDate,
+      modifiedDate: currentDate
     };
 
     // If we're in edit mode and have a current transfer, update it
     if (this.isEditMode && this.currentTransfer?.transferId) {
-      // If status is being updated to 'Approved', set the approval date and approver
-      if (transferData.transferStatus === 'Approved' && this.currentTransfer.transferStatus !== 'Approved') {
-        transferData.approvalDate = currentDate;
-        // Set initiatedBy to the empId from the form data
-        transferData.initiatedBy = formData.empId;
-      }
-
-      this.transferService.updateTransfer(this.currentTransfer.transferId, transferData).subscribe({
+      // Update existing transfer
+      this.transferService.updateTransfer(this.currentTransfer.transferId, formattedTransferData).subscribe({
         next: (updatedTransfer) => {
           this.isSaving = false;
           this.showSuccess('Transfer updated successfully');
@@ -1061,14 +1070,13 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
       });
     } else {
       // Create new transfer
-      transferData.transferStatus = 'Pending'; // Default status for new transfers
-      transferData.createdDate = new Date().toISOString();
-      transferData.initiationDate = currentDate;
+      formattedTransferData.transferStatus = 'Pending'; // Default status for new transfers
+      formattedTransferData.initiationDate = currentDate;
       
       // Set initiatedBy to the empId from form data
-      transferData.initiatedBy = formData.empId;
+      formattedTransferData.initiatedBy = transferData.empId;
 
-      this.transferService.createTransfer(transferData).subscribe({
+      this.transferService.createTransfer(formattedTransferData).subscribe({
         next: (createdTransfer) => {
           this.isSaving = false;
           this.showSuccess('Transfer created successfully');

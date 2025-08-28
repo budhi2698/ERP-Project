@@ -56,6 +56,7 @@ export class BranchesComponent implements OnInit {
   itemsPerPage = 10;
 
   currentBranchId: string | null = null;
+  currentOrganizationName: string = '';
   modalRef: any;
   branchForm: FormGroup;
 
@@ -72,6 +73,14 @@ export class BranchesComponent implements OnInit {
       dzongkhag: ['', Validators.required],
       thromde: ['', Validators.required],
       operationalStatus: [true, Validators.required]
+    });
+
+    // Subscribe to branchName changes to auto-generate branch code
+    this.branchForm.get('branchName')?.valueChanges.subscribe(name => {
+      if (name && !this.isEditing) {
+        const generatedCode = this.generateBranchCode(name);
+        this.branchForm.get('branchCode')?.setValue(generatedCode, { emitEvent: false });
+      }
     });
   }
 
@@ -209,16 +218,83 @@ export class BranchesComponent implements OnInit {
       });
   }
 
+  // Generate branch code from name (first letter of each word, uppercase, max 4 letters)
+  private generateBranchCode(name: string): string {
+    if (!name) return '';
+    
+    // Special case for 'thipphu main branch'
+    if (name.toLowerCase().includes('thipphu') && name.toLowerCase().includes('main')) {
+      return 'THMB';
+    }
+    
+    // For other names, take first letter of each word, up to 4 letters total
+    const words = name.split(/\s+/);
+    
+    // If exactly 2 words, take first letter of each
+    if (words.length === 2) {
+      return words.map(word => word[0]?.toUpperCase() || '').join('');
+    }
+    
+    // For other cases, take first letter of each word, up to 4 letters
+    let code = '';
+    for (const word of words) {
+      if (code.length >= 4) break;
+      if (word.length > 0) {
+        code += word[0].toUpperCase();
+      }
+    }
+    
+    return code;
+  }
+
   openAddModal(modal: any): void {
     this.isEditing = false;
     this.currentBranchId = null;
     this.branchForm.reset({ operationalStatus: true });
-    this.modalRef = this.modalService.open(modal, { centered: true });
+    
+    // Set up branch name change subscription for new branches
+    const branchNameControl = this.branchForm.get('branchName');
+    const branchCodeControl = this.branchForm.get('branchCode');
+    
+    if (branchNameControl && branchCodeControl) {
+      // Unsubscribe from any existing subscriptions
+      if (this['branchNameSubscription']) {
+        this['branchNameSubscription'].unsubscribe();
+      }
+      
+      // Subscribe to branch name changes
+      this['branchNameSubscription'] = branchNameControl.valueChanges.subscribe((name: string) => {
+        if (name && !this.isEditing) {
+          const generatedCode = this.generateBranchCode(name);
+          branchCodeControl.setValue(generatedCode, { emitEvent: false });
+        }
+      });
+    }
+    
+    this.modalRef = this.modalService.open(modal, { 
+      centered: true,
+      size: 'lg',
+      backdrop: 'static',
+      keyboard: false
+    });
+    
+    // Prevent initial animation that causes resizing
+    const modalElement = document.querySelector('.modal-dialog');
+    if (modalElement) {
+      modalElement.classList.add('modal-dialog-initialized');
+    }
   }
 
   openEditModal(modal: any, branch: Branch): void {
     this.isEditing = true;
     this.currentBranchId = branch.branchId;
+    this.currentOrganizationName = branch.organizationName || '';
+    
+    // Unsubscribe from branch name changes when editing
+    if (this['branchNameSubscription']) {
+      this['branchNameSubscription'].unsubscribe();
+    }
+    
     this.branchForm.patchValue({
       orgId: branch.orgId,
       branchName: branch.branchName,
@@ -227,7 +303,19 @@ export class BranchesComponent implements OnInit {
       thromde: branch.thromde,
       operationalStatus: branch.operationalStatus
     });
-    this.modalRef = this.modalService.open(modal, { centered: true });
+    
+    this.modalRef = this.modalService.open(modal, { 
+      centered: true,
+      size: 'lg',
+      backdrop: 'static',
+      keyboard: false
+    });
+    
+    // Prevent initial animation that causes resizing
+    const modalElement = document.querySelector('.modal-dialog');
+    if (modalElement) {
+      modalElement.classList.add('modal-dialog-initialized');
+    }
   }
   saveBranch(): void {
     if (this.branchForm.invalid) {
@@ -286,6 +374,11 @@ export class BranchesComponent implements OnInit {
   }
 
   closeModal(): void {
+    // Unsubscribe from branch name changes when closing modal
+    if (this['branchNameSubscription']) {
+      this['branchNameSubscription'].unsubscribe();
+    }
+    
     if (this.modalRef) {
       this.modalRef.close();
       this.modalRef = null;

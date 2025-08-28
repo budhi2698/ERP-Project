@@ -421,20 +421,24 @@ export class EmpTrainingComponent implements OnInit {
     });
   }
 
-  getStatusBadgeClass(status: string = ''): string {
-    if (!status) return '';
-    
-    const statusLower = status.toLowerCase();
-    
-    if (statusLower === 'no nominations') {
-      return '';
+  getStatusBadgeClass(isActiveOrStatus?: boolean | string | null): string {
+    // Boolean-driven status (Active / Inactive)
+    if (typeof isActiveOrStatus === 'boolean') {
+      return isActiveOrStatus ? 'bg-neon-green text-dark' : 'bg-danger text-dark';
     }
-    
-    if (statusLower === 'approved') {
+
+    // String statuses (used for nominations and legacy program status)
+    const status = (isActiveOrStatus || '').toString().trim().toLowerCase();
+    if (!status) return 'bg-light text-dark';
+
+    if (status === 'no nominations') {
+      // Request: No Nominations text should be black for visibility
+      return 'bg-light text-dark';
+    }
+    if (status === 'approved') {
       return 'bg-neon-green text-dark';
     }
-    
-    switch(statusLower) {
+    switch (status) {
       case 'completed':
         return 'bg-success';
       case 'in progress':

@@ -70,7 +70,7 @@
             </td>
             <td>
               <span class="badge" [ngClass]="getStatusBadgeClass(nomination.status)">
-                {{ nomination.status || 'N/A' }}
+                {{ nomination?.['isApprovedGroupRow'] ? ('Approved (' + countApprovedInTraining(nomination) + ')') : (nomination.status || 'N/A') }}
               </span>
             </td>
             <td>{{ formatDate(nomination.createdDate) || 'N/A' }}</td>
@@ -140,7 +140,15 @@
       </div>
       <div class="modal-body">
         <div class="row g-3">
-          <div class="col-md-6">
+          <!-- Edit-mode: show only employee name -->
+          <div class="col-12" *ngIf="isEditMode">
+            <label class="form-label">Employee</label>
+            <div class="form-control-plaintext fw-semibold">
+              {{ currentNomination?.employeeName || 'N/A' }}
+            </div>
+          </div>
+
+          <div class="col-md-6" *ngIf="!isEditMode">
             <label for="employeeSearch" class="form-label">Search Employee *</label>
             <div class="searchable-dropdown">
               <input 
@@ -179,8 +187,8 @@
             </div>
             <input type="hidden" formControlName="employeeId">
           </div>
-          
-          <div class="col-md-6">
+
+          <div class="col-md-6" *ngIf="!isEditMode">
             <label for="programId" class="form-label">Training Program *</label>
             <select 
               class="form-select"
@@ -198,8 +206,8 @@
               Please select a training program
             </div>
           </div>
-          
-          <div class="col-12">
+
+          <div class="col-12" *ngIf="!isEditMode">
             <label for="justification" class="form-label">Justification *</label>
             <textarea
               class="form-control"
@@ -214,7 +222,7 @@
               Justification is required
             </div>
           </div>
-          
+
           <div class="col-12">
             <label for="status" class="form-label">Status *</label>
             <select 
@@ -236,7 +244,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" (click)="modal.dismiss()">Cancel</button>
-        <button type="submit" class="btn btn-primary" [disabled]="form.invalid">
+        <button type="submit" class="btn btn-primary" [disabled]="!isEditMode ? form.invalid : false">
           {{ isEditMode ? 'Update' : 'Save' }}
         </button>
       </div>
@@ -252,14 +260,20 @@
     <div class="modal-body">
       <div class="row">
         <div class="col-md-6 mb-3">
-          <h6>Employee</h6>
-          <div *ngIf="currentNomination?.employeeId">
-            {{ currentNomination.employeeName || '' }}
-            <div class="text-muted small">ID: {{ currentNomination.employeeId }}</div>
-          </div>
-          <div *ngIf="!currentNomination?.employeeId">
-            <span class="text-muted">No employee assigned</span>
-          </div>
+          <h6>Employees Applied ({{ currentTrainingNominations?.length || 0 }})</h6>
+          <ng-container *ngIf="currentTrainingNominations?.length; else noEmployees">
+            <ul class="list-unstyled mb-0">
+              <li *ngFor="let n of currentTrainingNominations" class="d-flex align-items-center justify-content-between py-1">
+                <div>
+                  {{ n.employeeName || n.employeeId }}
+                </div>
+                <span class="badge ms-2" [ngClass]="getStatusBadgeClass(n.status)">{{ n.status }}</span>
+              </li>
+            </ul>
+          </ng-container>
+          <ng-template #noEmployees>
+            <span class="text-muted">No employees have applied</span>
+          </ng-template>
         </div>
         <div class="col-md-6 mb-3">
           <h6>Training Program</h6>

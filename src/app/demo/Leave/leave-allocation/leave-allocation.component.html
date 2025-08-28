@@ -48,13 +48,7 @@
     </div>
   </div>
 
-  <!-- Loading State -->
-  <div *ngIf="loading" class="text-center py-4">
-    <div class="spinner-border text-primary" role="status">
-      <span class="visually-hidden">Loading...</span>
-    </div>
-    <p class="mt-2">Loading employee data...</p>
-  </div>
+  <!-- Loading State removed per requirement: always show table, even while loading -->
 
   <!-- Error State -->
   <div *ngIf="error && !loading" class="alert alert-danger" role="alert">
@@ -64,8 +58,11 @@
     </button>
   </div>
 
-  <!-- Employee Table -->
-  <div class="table-responsive" *ngIf="!loading && !error">
+  <!-- Employee Table: always show unless there's an error -->
+  <div class="table-responsive" *ngIf="!error">
+    <div class="no-data-banner" *ngIf="filteredEmployees.length === 0">
+      No data found
+    </div>
     <table class="employee-table">
       <thead>
         <tr>
@@ -92,8 +89,8 @@
             </span>
           </td>
           <td>{{ employee.organizationName || 'N/A' }}</td>
-          <td>{{ employee.branchName || 'N/A' }}</td>
           <td>{{ employee.departmentName || 'N/A' }}</td>
+          <td>{{ employee.branchName || 'N/A' }}</td>
           <td>
             <button class="btn btn-sm btn-outline-primary" (click)="viewEmployeeDetails(employee)">
               <i class="bi bi-eye"></i>
@@ -102,7 +99,7 @@
         </tr>
         <tr *ngIf="filteredEmployees.length === 0">
           <td colspan="7" class="text-center py-3">
-            No employees found matching your search criteria.
+            No data found.
           </td>
         </tr>
       </tbody>
@@ -110,7 +107,7 @@
   </div>
 
   <!-- Pagination -->
-  <div class="pagination-wrapper" *ngIf="filteredEmployees.length > itemsPerPage && !loading">
+  <div class="pagination-wrapper" *ngIf="filteredEmployees.length > itemsPerPage && !error">
     <div class="simple-pagination">
       <button 
         class="page-btn" 

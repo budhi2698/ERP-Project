@@ -214,8 +214,22 @@
                    placeholder="Enter position name"
                    [class.is-invalid]="positionForm.get('positionName')?.invalid && positionForm.get('positionName')?.touched">
             <div *ngIf="positionForm.get('positionName')?.invalid && positionForm.get('positionName')?.touched" class="invalid-feedback">
-              <small *ngIf="positionForm.get('positionName')?.errors?.['required']">Position name is required</small>
-              <small *ngIf="positionForm.get('positionName')?.errors?.['minlength']">Minimum 3 characters required</small>
+              <div *ngIf="positionForm.get('positionName')?.errors?.['required']">Position name is required</div>
+              <div *ngIf="positionForm.get('positionName')?.errors?.['minlength']">Position name must be at least 3 characters long</div>
+            </div>
+          </div>
+
+          <!-- Position Code (Only shown in edit mode) -->
+          <div class="col-md-6 mb-3" *ngIf="isEditing">
+            <label for="positionCode" class="form-label">Position Code <span class="text-danger">*</span></label>
+            <input type="text"
+                   class="form-control"
+                   id="positionCode"
+                   formControlName="positionCode"
+                   placeholder="Enter position code"
+                   [class.is-invalid]="positionForm.get('positionCode')?.invalid && positionForm.get('positionCode')?.touched">
+            <div *ngIf="positionForm.get('positionCode')?.invalid && positionForm.get('positionCode')?.touched" class="invalid-feedback">
+              <div *ngIf="positionForm.get('positionCode')?.errors?.['required']">Position code is required</div>
             </div>
           </div>
 

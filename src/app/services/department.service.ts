@@ -80,6 +80,10 @@ export class DepartmentService {
     return this.http.get<any[]>(`${environment.apiUrl}/api/v1/organizations`);
   }
 
+  getOrganizationById(orgId: string): Observable<any> {
+    return this.http.get<any>(`${environment.apiUrl}/api/v1/organizations/${orgId}`);
+  }
+
   // Branch related methods
   getBranches(): Observable<any[]> {
     return this.http.get<any[]>(`${environment.apiUrl}/api/v1/branches`);

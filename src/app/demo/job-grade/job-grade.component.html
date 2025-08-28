@@ -187,16 +187,15 @@
 
             <!-- Row 2 -->
             <div class="row g-3 mb-3">
-              <!-- <div class="col-md-6">
+              <div class="col-md-6" *ngIf="isEditMode">
                 <label class="emp-att-form-label form-label fw-medium">Grade Code</label>
                 <input type="text" class="form-control" formControlName="gradeCode" placeholder="Enter grade code">
                 <div *ngIf="form.get('gradeCode')?.invalid && form.get('gradeCode')?.touched"
                   class="emp-att-form-error text-danger small mt-1">
                   Grade code is required
                 </div>
-              </div> -->
-              <div class="row g-3 mb-3">
-                <div class="col-md-6">
+              </div>
+              <div class="col-md-6">
                   <label class="emp-att-form-label form-label fw-medium">Min Salary</label>
                   <input type="number" class="form-control" formControlName="minSalary" placeholder="Enter min salary">
                   <div *ngIf="form.get('minSalary')?.invalid && form.get('minSalary')?.touched"
@@ -213,11 +212,10 @@
                   </div>
                 </div>
               </div>
-            </div>
 
             <!-- Salary Components Section - Commented Out -->
-            <!--
-                        <div class="mb-4">
+            
+                        <!-- <div class="mb-4">
                             <h6 class="mb-3">Salary Components</h6>
 
                             <div *ngFor="let component of salaryComponentsArray.controls; let i = index" class="card mb-3">
@@ -264,8 +262,8 @@
                                     </div>
                                 </div>
                             </div>
-                        </div>
-                        -->
+                        </div> -->
+                    
 
             <!-- Salary Range Validation -->
             <div *ngIf="form.hasError('invalidSalaryRange')" class="alert alert-danger">

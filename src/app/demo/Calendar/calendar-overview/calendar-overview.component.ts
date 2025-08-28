@@ -59,30 +59,25 @@ export class CalendarOverviewComponent implements OnInit {
   }
   
   private loadBranches() {
-    if (this.selectedOrg) {
-      // Get holidays for the selected organization and year
-      this.calendarDataService.getHolidays(this.selectedOrg, undefined, this.selectedYear).subscribe({
-        next: (holidays) => {
-          // Extract unique branch names from holidays
-          const branchSet = new Set<string>();
-          holidays.forEach(holiday => {
-            if (holiday.branchName) {
-              branchSet.add(holiday.branchName);
-            }
-          });
-          this.branchList = Array.from(branchSet);
-          this.updateCalendarDataFromBranches(holidays);
-        },
-        error: (error) => {
-          console.error('Error loading holidays:', error);
-          this.branchList = [];
-          this.calendarData = [];
-        }
-      });
-    } else {
-      this.branchList = [];
-      this.calendarData = [];
-    }
+    // Load ALL branches and holidays in parallel, then show all branches
+    const branches$ = this.calendarDataService.getBranches();
+    const holidays$ = this.selectedOrg
+      ? this.calendarDataService.getHolidays(this.selectedOrg, undefined, this.selectedYear)
+      : this.calendarDataService.getHolidays(undefined, undefined, this.selectedYear);
+
+    forkJoin([branches$, holidays$]).subscribe({
+      next: ([branches, holidays]) => {
+        // Show all departments (branches), even if no holidays
+        this.branchList = (branches || []).map(b => b.name);
+        // Use whatever holidays came back (possibly empty) to compute totals
+        this.updateCalendarDataFromBranches(holidays || []);
+      },
+      error: (error) => {
+        console.error('Error loading branches/holidays:', error);
+        this.branchList = [];
+        this.calendarData = [];
+      }
+    });
   }
   
   // Organization change handler

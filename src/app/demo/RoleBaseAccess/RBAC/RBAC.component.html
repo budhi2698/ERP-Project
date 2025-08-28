@@ -1,16 +1,18 @@
-
 <div class="rbac-dashboard">
   <header class="dashboard-header">
     <div class="header-actions">
       <h1 class="dashboard-title">Permission Management</h1>
 
-      <div *ngIf="userId" class="action-buttons">
-        <button class="edit-button" (click)="toggleEditMode()" *ngIf="!isEditMode">
+      <div class="action-buttons">
+        <!-- Edit button (only for existing users not in edit mode) -->
+        <button *ngIf="userId && !isNewUser && !isEditMode" class="edit-button" (click)="toggleEditMode()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M3 17.25V21H6.75L17.81 9.94L14.06 6.19L3 17.25ZM20.71 7.04C21.1 6.65 21.1 6.02 20.71 5.63L18.37 3.29C17.98 2.9 17.35 2.9 16.96 3.29L15.13 5.12L18.88 8.87L20.71 7.04Z" fill="currentColor"/>
           </svg>
           Edit Permissions
         </button>
+        
+        <!-- Save/Cancel buttons (shown in edit mode for all users) -->
         <div *ngIf="isEditMode" class="edit-mode-actions">
           <button class="save-button" (click)="savePermissions()">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -30,8 +32,10 @@
   </header>
 
   <div *ngIf="isNewUser && !isEditMode" class="new-user-indicator">
-    <span class="indicator-icon">👤</span>
-    <span>This user has no permissions set up yet.</span>
+    <div class="indicator-content">
+      <span class="indicator-icon">👤</span>
+      <span>This user has no permissions set up yet.</span>
+    </div>
     <button class="setup-button" (click)="toggleEditMode()">Set Up Permissions</button>
   </div>
   
@@ -40,31 +44,16 @@
     <div class="control-row">
       <div class="control-group">
         <label for="permissionType">Permission Type</label>
-        <select id="permissionType" [(ngModel)]="permissionType" class="form-control" (change)="onPermissionTypeChange()">
+        <select id="permissionType" [(ngModel)]="permissionType" class="form-control" [disabled]="!isEditMode">
           <option value="GRANT">Grant</option>
           <option value="TEMPORARY">Temporary</option>
         </select>
       </div>
 
-      <div class="control-group">
-        <label>Selected Menu(s)</label>
-        <div class="selected-menu-display" [class.multi-module]="isMultiModuleSelection && selectedMenuIds.length > 1">
-          {{ getSelectedMenusDisplay() }}
-          <span *ngIf="isMultiModuleSelection && selectedMenuIds.length > 3" 
-                class="tooltip-trigger" 
-                [title]="getMenuNames(selectedMenuIds)">
-            
-          </span>
-        </div>
-        <div *ngIf="isMultiModuleSelection && selectedMenuIds.length > 0" class="selected-count">
-          Total modules selected: {{ selectedMenuIds.length }}
-        </div>
-      </div>
-
       <div class="control-group" *ngIf="showExpiryDate">
         <label for="expiryDate">Expiry Date *</label>
         <input type="date" id="expiryDate" [(ngModel)]="expiryDate" class="form-control date-picker" 
-               [min]="minDate" [required]="permissionType === 'TEMPORARY'">
+               [min]="minDate" [required]="permissionType === 'TEMPORARY'" [disabled]="!isEditMode">
         <div *ngIf="permissionType === 'TEMPORARY' && !expiryDate" class="text-danger small">
           Expiry date is required
         </div>
@@ -73,7 +62,7 @@
       <div class="control-group" *ngIf="showExpiryDate">
         <label for="expiryTime">Expiry Time *</label>
         <input type="time" id="expiryTime" [(ngModel)]="expiryTime" class="form-control time-picker"
-               [required]="permissionType === 'TEMPORARY'">
+               [required]="permissionType === 'TEMPORARY'" [disabled]="!isEditMode">
         <div *ngIf="permissionType === 'TEMPORARY' && !expiryTime" class="text-danger small">
           Expiry time is required
         </div>
@@ -81,7 +70,7 @@
 
       <div class="control-group">
         <label for="isActive">Status</label>
-        <select id="isActive" [(ngModel)]="isActive" class="form-control">
+        <select id="isActive" [(ngModel)]="isActive" class="form-control" [disabled]="!isEditMode">
           <option [ngValue]="true">Active</option>
           <option [ngValue]="false">Inactive</option>
         </select>
@@ -93,87 +82,222 @@
     <div *ngIf="loading()" class="loading-message">Loading permissions...</div>
     <div *ngIf="error()" class="error-message">{{error()}}</div>
 
-    <div class="permission-group" *ngFor="let group of permissionGroups()">
-      <div class="group-header" (click)="toggleGroup(group.id); selectedMenuId = group.id">
+    <div class="permission-group" 
+         *ngFor="let group of permissionGroups()"
+         [class.no-access]="!isEditMode && !hasGroupPermissions(group)"
+         [class.has-access]="!isEditMode && hasGroupPermissions(group)"
+         [class.edit-mode]="isEditMode">
+      
+      <div class="group-header" 
+           (click)="handleGroupClick(group)">
         <div class="group-title-container">
           <span class="group-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 20C7.59 20 4 16.41 4 12C4 7.59 7.59 4 12 4C16.41 4 20 7.59 20 12C20 16.41 16.41 20 12 20Z" fill="currentColor"/>
-              <path d="M12 7C11.45 7 11 7.45 11 8V12C11 12.55 11.45 13 12 13H16C16.55 13 17 12.55 17 12C17 11.45 16.55 11 16 11H13V8C13 7.45 12.55 7 12 7Z" fill="currentColor"/>
-            </svg>
+            <i [ngClass]="group.icon" aria-hidden="true"></i>
           </span>
           <h2 class="group-title">{{ group.name }}</h2>
         </div>
-        <span class="toggle-icon">{{ group.expanded ? '−' : '+' }}</span>
+        <span class="toggle-icon" *ngIf="isEditMode || hasGroupPermissions(group)">{{ group.expanded ? '−' : '+' }}</span>
+        <span class="toggle-icon" *ngIf="!isEditMode && !hasGroupPermissions(group)" style="color: #cbd5e0;">🔒</span>
       </div>
 
       <div class="group-content" *ngIf="group.expanded">
+        <!-- Submodules with simplified selection -->
         <div class="sub-group" *ngIf="group.subGroups">
-          <div class="sub-group-item" *ngFor="let subGroup of group.subGroups">
-            <div class="sub-group-header" (click)="selectedMenuId = subGroup.id">
-              <h3 class="sub-group-title">{{ subGroup.name }}</h3>
+          <div class="submodule-selection-header" *ngIf="isEditMode">
+            <h3>Select Submodules:</h3>
+            <div class="select-all-container">
+              <label class="select-all-option">
+                <input type="checkbox" 
+                       [checked]="areAllSubGroupsSelected(group.id)"
+                       [indeterminate]="areSomeSubGroupsSelected(group.id)"
+                       (change)="toggleAllSubGroups(group.id, $event.target.checked)"
+                       [disabled]="!isEditMode">
+                <span>Select All</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Submodule List -->
+          <div class="submodule-list">
+            <!-- In edit mode, show all submodules -->
+            <ng-container *ngIf="isEditMode">
+              <div class="sub-group-item edit-mode" *ngFor="let subGroup of group.subGroups">
+                <div class="sub-group-header">
+                  <h3 class="sub-group-title" [class.selected]="subGroup.selected">
+                    {{ subGroup.name }}
+                  </h3>
+                  
+                  <!-- Selection checkbox on the right -->
+                  <div class="sub-group-selection">
+                    <input type="checkbox" 
+                          [checked]="subGroup.selected"
+                          (change)="toggleSubGroupSelection(group.id, subGroup.id)"
+                          class="subgroup-checkbox"
+                          [disabled]="!isEditMode">
+                  </div>
+                </div>
+              </div>
+            </ng-container>
+            
+            <!-- In view mode, show all submodules with different styling -->
+            <ng-container *ngIf="!isEditMode">
+              <div class="sub-group-item" 
+                   *ngFor="let subGroup of group.subGroups"
+                   [class.no-access]="!hasSubGroupPermissions(subGroup)"
+                   [class.has-access]="hasSubGroupPermissions(subGroup)">
+                <div class="sub-group-header">
+                  <h3 class="sub-group-title">
+                    {{ subGroup.name }}
+                  </h3>
+                  
+                  <!-- Permission badges or no access indicator -->
+                  <div class="sub-group-permissions-display" *ngIf="hasSubGroupPermissions(subGroup)">
+                    <span class="permission-badge view" *ngIf="subGroup.permissions.view">View</span>
+                    <span class="permission-badge create" *ngIf="subGroup.permissions.create">Create</span>
+                    <span class="permission-badge update" *ngIf="subGroup.permissions.update">Update</span>
+                    <span class="permission-badge delete" *ngIf="subGroup.permissions.delete">Delete</span>
+                    <span class="permission-badge export" *ngIf="subGroup.permissions.export">Export</span>
+                    <span class="permission-badge approve" *ngIf="subGroup.permissions.approve">Approve</span>
+                  </div>
+                  
+                  <!-- No access indicator -->
+                  <div class="sub-group-permissions-display" *ngIf="!hasSubGroupPermissions(subGroup)">
+                    <span style="color: #a0aec0; font-size: 12px; font-style: italic;">No access</span>
+                  </div>
+                </div>
+              </div>
+            </ng-container>
+          </div>
+
+          <!-- Single Master Actions Section (only in edit mode) -->
+          <div class="master-actions-section" *ngIf="isEditMode">
+            <div class="master-actions-header">
+              <h4>Apply Permissions to Selected Submodules:</h4>
+              <div class="selected-count" *ngIf="hasSelectedSubGroups(group.id)">
+                {{ getSelectedSubGroups(group.id).length }} submodule(s) selected
+              </div>
+            </div>
+            
+            <div class="master-permission-options">
+              <label class="master-permission-option">
+                <input type="checkbox" [(ngModel)]="masterActions.view" [disabled]="!isEditMode">
+                <span class="option-label">View</span>
+              </label>
+              
+              <label class="master-permission-option">
+                <input type="checkbox" [(ngModel)]="masterActions.create" [disabled]="!isEditMode">
+                <span class="option-label">Create</span>
+              </label>
+              
+              <label class="master-permission-option">
+                <input type="checkbox" [(ngModel)]="masterActions.update" [disabled]="!isEditMode">
+                <span class="option-label">Update</span>
+              </label>
+              
+              <label class="master-permission-option">
+                <input type="checkbox" [(ngModel)]="masterActions.delete" [disabled]="!isEditMode">
+                <span class="option-label">Delete</span>
+              </label>
+              
+              <label class="master-permission-option">
+                <input type="checkbox" [(ngModel)]="masterActions.export" [disabled]="!isEditMode">
+                <span class="option-label">Export</span>
+              </label>
+              
+              <label class="master-permission-option" *ngIf="hasSubgroupWithApprove(group)">
+                <input type="checkbox" [(ngModel)]="masterActions.approve" [disabled]="!isEditMode">
+                <span class="option-label">Approve</span>
+              </label>
+            </div>
+            
+            <div class="master-actions-buttons">
+              <button class="apply-button" 
+                      (click)="applyMasterActions(group.id)"
+                      [disabled]="!isEditMode || !hasSelectedSubGroups(group.id)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z" fill="currentColor"/>
+                </svg>
+                Apply to Selected
+              </button>
+              
+              <button class="reset-button" 
+                      (click)="resetMasterActions()"
+                      type="button"
+                      [disabled]="!isEditMode">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="currentColor"/>
+                </svg>
+                Reset
+              </button>
             </div>
           </div>
         </div>
 
-        <div class="group-permissions">
+        <!-- Direct Module Permissions (for modules without subgroups) -->
+        <div class="group-permissions" 
+             *ngIf="group.permissions && !group.subGroups"
+             [class.no-access]="!isEditMode && !hasAnyPermission(group.permissions)"
+             [class.has-access]="!isEditMode && hasAnyPermission(group.permissions)"
+             [class.edit-mode]="isEditMode">
           <div class="group-permissions-header">
-            <h3>{{ group.subGroups?.length ? 'Apply to all submodules:' : 'Module Permissions:' }}</h3>
+            <h3>Module Permissions:</h3>
+            <button *ngIf="isEditMode" 
+                   class="apply-button" 
+                   (click)="savePermissions()"
+                   [disabled]="!hasAnyPermission(group.permissions)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M9 16.17L4.83 12L3.41 13.41L9 19L21 7L19.59 5.59L9 16.17Z" fill="currentColor"/>
+              </svg>
+              Apply
+            </button>
           </div>
-          <div class="group-permission-options">
+          
+          <!-- Edit mode controls -->
+          <div class="group-permission-options" *ngIf="isEditMode">
             <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'view')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'view')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'view', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">View</span>
+              <input type="checkbox" [(ngModel)]="group.permissions.view" [disabled]="!isEditMode">
+              <span class="option-label">View</span>
             </label>
             
             <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'create')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'create')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'create', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Create</span>
+              <input type="checkbox" [(ngModel)]="group.permissions.create" [disabled]="!isEditMode">
+              <span class="option-label">Create</span>
             </label>
             
             <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'update')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'update')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'update', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Update</span>
+              <input type="checkbox" [(ngModel)]="group.permissions.update" [disabled]="!isEditMode">
+              <span class="option-label">Update</span>
             </label>
             
             <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'delete')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'delete')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'delete', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Delete</span>
+              <input type="checkbox" [(ngModel)]="group.permissions.delete" [disabled]="!isEditMode">
+              <span class="option-label">Delete</span>
             </label>
             
             <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'export')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'export')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'export', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Export</span>
+              <input type="checkbox" [(ngModel)]="group.permissions.export" [disabled]="!isEditMode">
+              <span class="option-label">Export</span>
             </label>
             
-            <label class="permission-option" *ngIf="hasSubgroupWithApprove(group)">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'approve')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'approve')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'approve', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Approve</span>
+            <label class="permission-option" *ngIf="group.permissions.approve !== undefined">
+              <input type="checkbox" [(ngModel)]="group.permissions.approve" [disabled]="!isEditMode">
+              <span class="option-label">Approve</span>
             </label>
+          </div>
+
+          <!-- View mode badges -->
+          <div class="group-permission-options" *ngIf="!isEditMode">
+            <span class="permission-badge view" *ngIf="group.permissions.view">View</span>
+            <span class="permission-badge create" *ngIf="group.permissions.create">Create</span>
+            <span class="permission-badge update" *ngIf="group.permissions.update">Update</span>
+            <span class="permission-badge delete" *ngIf="group.permissions.delete">Delete</span>
+            <span class="permission-badge export" *ngIf="group.permissions.export">Export</span>
+            <span class="permission-badge approve" *ngIf="group.permissions.approve">Approve</span>
+            
+            <!-- No access message for modules without permissions -->
+            <div *ngIf="!hasAnyPermission(group.permissions)" class="no-access-message">
+              No permissions granted for this module.
+            </div>
           </div>
         </div>
       </div>

@@ -71,6 +71,7 @@ export class EmpCategoriesComponent implements OnInit {
   canViewDetails: boolean = true;
 
   form: FormGroup;
+  isAddMode: boolean = false;
 
   @ViewChild('trainingModal') trainingModal!: TemplateRef<any>;
   @ViewChild('viewModal') viewModal!: TemplateRef<any>;
@@ -104,8 +105,37 @@ export class EmpCategoriesComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.loadOrganizations();
     this.loadCategories();
+    this.loadOrganizations();
+    
+    // Listen to category name changes to generate code
+    this.form.get('categoryName')?.valueChanges.subscribe(name => {
+      if (this.isAddMode && name) {
+        const code = this.generateCategoryCode(name);
+        this.form.patchValue({ categoryCode: code }, { emitEvent: false });
+      }
+    });
+  }
+
+  private generateCategoryCode(name: string): string {
+    // Take first 2 characters of each word and convert to uppercase
+    const code = name
+      .split(' ')
+      .filter(word => word.length > 0)
+      .map(word => word.substring(0, 2).toUpperCase())
+      .join('');
+    
+    // Add 3-digit number (001, 002, etc.)
+    const existingCodes = this.categories.map(c => c.categoryCode);
+    let counter = 1;
+    let newCode = '';
+    
+    do {
+      newCode = `${code}${counter.toString().padStart(3, '0')}`;
+      counter++;
+    } while (existingCodes.includes(newCode) && counter < 1000);
+    
+    return newCode;
   }
 
   loadOrganizations(): void {
@@ -167,25 +197,27 @@ export class EmpCategoriesComponent implements OnInit {
     if (!this.canEdit) return;
     
     this.isEditMode = false;
-    this.form.reset({
-      status: true
-    });
-    this.modalRef = this.modalService.open(this.trainingModal, { size: 'lg' });
+    this.isAddMode = true;
+    this.currentCategory = null;
+    this.form.reset();
+    this.form.get('categoryCode')?.disable();
+    this.modalRef = this.modalService.open(this.trainingModal, { size: 'lg', centered: true, backdrop: 'static' });
   }
 
   openEditModal(category: TrainingCategory): void {
     if (!this.canEdit) return;
     
     this.isEditMode = true;
-    this.currentCategory = { ...category };
+    this.isAddMode = false;
+    this.currentCategory = category;
     this.form.patchValue({
       categoryName: category.categoryName,
       categoryCode: category.categoryCode,
-      description: category.description || '',
-      organizationId: category.organizationId || '',
-      status: category.isActive
+      description: category.description,
+      isActive: category.isActive
     });
-    this.modalRef = this.modalService.open(this.trainingModal, { size: 'lg' });
+    this.form.get('categoryCode')?.enable();
+    this.modalRef = this.modalService.open(this.trainingModal, { size: 'lg', centered: true, backdrop: 'static' });
   }
 
   openViewModal(category: TrainingCategory): void {

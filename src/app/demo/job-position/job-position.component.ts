@@ -74,6 +74,7 @@ export class JobPositionComponent implements OnInit {
     this.positionForm = this.fb.group({
       orgId: [{value: this.orgId, disabled: false}, Validators.required],
       positionName: ['', [Validators.required, Validators.minLength(3)]],
+      positionCode: [{value: '', disabled: true}],
       gradeId: ['', Validators.required],
       skillRequirements: ['', Validators.required],
       reportingManagerPosition: [''],
@@ -344,7 +345,13 @@ export class JobPositionComponent implements OnInit {
     this.isEditing = false;
     this.currentPositionId = null;
     this.positionForm.reset();
-    this.modalRef = this.modalService.open(modal, { centered: true });
+    this.positionForm.get('positionCode')?.disable();
+    this.modalRef = this.modalService.open(modal, { 
+      centered: true,
+      size: 'lg',
+      backdrop: 'static',
+      keyboard: false
+    });
   }
 
   openEditModal(modal: any, position: Position): void {
@@ -357,10 +364,42 @@ export class JobPositionComponent implements OnInit {
       gradeId: position.gradeId,
       skillRequirements: position.skillRequirements,
       reportingManagerPosition: position.reportingManagerPosition,
-      successionPlanning: position.successionPlanning || '',
       jobDescription: position.jobDescription
     });
-    this.modalRef = this.modalService.open(modal, { centered: true });
+    this.positionForm.get('positionCode')?.enable();
+    this.modalRef = this.modalService.open(modal, { 
+      centered: true,
+      size: 'lg',
+      backdrop: 'static',
+      keyboard: false
+    });
+  }
+
+  private generatePositionCode(positionName: string): string {
+    if (!positionName) return '';
+    
+    // Special case for Sales Executive
+    if (positionName.toLowerCase() === 'sales executive') {
+      return 'SE';
+    }
+    
+    // Remove special characters and split into words
+    const words = positionName.replace(/[^a-zA-Z0-9 ]/g, '').split(' ').filter(word => word.length > 0);
+    
+    // Take first letter of each word and join
+    let code = words.map(word => word[0].toUpperCase()).join('');
+    
+    // If the code is longer than 8 characters, truncate it
+    if (code.length > 8) {
+      code = code.substring(0, 8);
+    }
+    
+    // If the code is empty (unlikely), use a default
+    if (!code) {
+      code = 'POS' + Math.floor(1000 + Math.random() * 9000);
+    }
+    
+    return code;
   }
 
   savePosition(): void {
@@ -372,15 +411,21 @@ export class JobPositionComponent implements OnInit {
     }
 
     const formValue = this.positionForm.getRawValue();
+    
+    // Generate position code from position name if adding new position
+    const positionCode = this.isEditing && formValue.positionCode 
+      ? formValue.positionCode 
+      : this.generatePositionCode(formValue.positionName);
+    
     const positionData = {
       orgId: formValue.orgId,
       positionName: formValue.positionName,
-      positionCode: formValue.positionCode,
+      positionCode: positionCode,
       gradeId: formValue.gradeId,
       skillRequirements: formValue.skillRequirements,
       reportingManagerPosition: formValue.reportingManagerPosition,
-      successionPlanning: formValue.successionPlanning || '',
-      jobDescription: formValue.jobDescription
+      jobDescription: formValue.jobDescription,
+      successionPlanning: formValue.successionPlanning || '' // Add default empty string if not provided
     };
 
     const isEdit = this.isEditing && this.currentPositionId;
@@ -406,27 +451,28 @@ export class JobPositionComponent implements OnInit {
 
     operation.subscribe({
       next: () => {
-        // Close any open modals
+        // Close the modal first
         if (this.modalRef) {
           this.modalRef.close();
+          this.modalRef = null;
         }
-
+        
         // Show success message
         Swal.fire({
+          title: isEdit ? 'Success!' : 'Created!',
+          text: isEdit ? 'Position has been updated.' : 'New position has been created.',
           icon: 'success',
-          title: isEdit ? 'Updated!' : 'Created!',
-          text: `Position has been ${isEdit ? 'updated' : 'created'} successfully.`,
-          timer: 1500,
-          showConfirmButton: false
+          showConfirmButton: false,
+          timer: 1500
+        }).then(() => {
+          this.loadPositions();
         });
-        this.loadPositions();
-        this.closeModal();
       },
       error: (error) => {
         Swal.fire({
+          title: 'Error!',
+          text: error.error?.message || 'An error occurred while saving the position.',
           icon: 'error',
-          title: 'Error',
-          text: `Failed to ${isEdit ? 'update' : 'create'} position. ${error?.error?.message || 'Please try again.'}`,
           confirmButtonText: 'OK'
         });
       }

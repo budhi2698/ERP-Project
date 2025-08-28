@@ -341,11 +341,20 @@
           <div class="invalid-feedback">Effective date is required</div>
         </div>
 
+        <!-- Status Field -->
         <div class="col-md-6">
-          <label for="transferStatus" class="form-label">Status</label>
-          <select class="form-select" id="transferStatus" formControlName="transferStatus">
-            <option *ngFor="let status of transferStatuses" [value]="status">{{ status }}</option>
-          </select>
+          <label class="form-label">Status</label>
+          <div *ngIf="!isEditMode; else editStatus">
+            <input type="text" class="form-control bg-light" value="Pending" disabled>
+            <div class="form-text text-muted">Status is set to Pending for new transfers</div>
+          </div>
+          <ng-template #editStatus>
+            <select class="form-select" formControlName="transferStatus">
+              <option *ngFor="let status of getStatusOptions()" [value]="status" [selected]="status === currentTransfer?.transferStatus">
+                {{ status }}
+              </option>
+            </select>
+          </ng-template>
         </div>
 
         <!-- Temporary Transfer Section -->

@@ -7,12 +7,14 @@ import { AuthService } from '../core/services/auth.service';
 
 export interface LeaveRequestPayload {
   cid: string;
+  leaveTypeId: string;
   leaveName: string;
   fromDate: string;
   toDate: string;
   reason: string;
   medicalCertificateAttached: boolean;
   handoverDetails: string;
+  totalDays: number;
 }
 
 export interface LeaveAllocation {
@@ -52,13 +54,12 @@ export interface Employee {
   departmentName: string;
 }
 
-export interface LeaveRequest extends LeaveRequestPayload {
+export interface LeaveRequest extends Omit<LeaveRequestPayload, 'leaveTypeId'> {
   id: string;
   empId: string;
   empCode: string;
   name: string;
   division: string;
-  totalDays: number;
   status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'Approved' | string;
   leaveType?: string;
 }
@@ -71,6 +72,7 @@ export type LeaveType = 'current' | 'all';
 export class LeaveService {
   private apiUrl = environment.apiUrl;
   private leaveApiUrl = environment.leaveApiUrl;
+  private transferApiUrl = environment.transferApiUrl;
 
   constructor(
     private http: HttpClient,
@@ -171,37 +173,53 @@ export class LeaveService {
   }
 
 
-  // Get all employees
-  getAllEmployees(mode: string = 'all'): Observable<Employee[]> {
-    const endpoint = `${this.apiUrl}/api/leave/applications/recent/${mode}`;
+  // Get employee details by ID
+  getEmployeeById(empId: string): Observable<any> {
+    return this.http.get<any>(`${this.apiUrl}/api/v1/employees/${empId}`, { 
+      headers: this.getHeaders() 
+    });
+  }
 
-    return this.http.get<Employee[]>(endpoint, { headers: this.getHeaders() }).pipe(
-      map((response: any) => {
-        // Transform the response to match the Employee interface
+  getAllEmployees(): Observable<Employee[]> {
+    const endpoint = `${this.apiUrl}/api/v1/employees`;
+    console.log('Fetching employees from:', endpoint);
+    
+    return this.http.get<any[]>(endpoint, { headers: this.getHeaders() }).pipe(
+      tap(response => console.log('Employees API response:', response)),
+      catchError(error => {
+        console.error('Error fetching employees:', error);
+        return throwError(() => new Error('Failed to fetch employees'));
+      }),
+      map((response: any[]) => {
         if (Array.isArray(response)) {
-          return response.map((emp: any) => ({
-            empId: emp.empId || emp.id || '',
-            empCode: emp.empCode || emp.employeeCode || '',
-            firstName: emp.firstName || emp.name?.split(' ')[0] || '',
-            middleName: emp.middleName || null,
-            lastName: emp.lastName || emp.name?.split(' ').slice(1).join(' ') || emp.name || '',
-            dateOfBirth: emp.dateOfBirth || null,
-            gender: emp.gender || '',
-            maritalStatus: emp.maritalStatus || null,
-            bloodGroup: emp.bloodGroup || null,
-            nationality: emp.nationality || '',
-            socialSecurityNumber: emp.socialSecurityNumber || null,
-            cidNumber: emp.cidNumber || emp.cid || null,
-            hireDate: emp.hireDate || null,
-            employmentStatus: emp.employmentStatus || emp.status || '',
-            organizationName: emp.organizationName || emp.organization?.name || emp.department || '',
-            branchName: emp.branchName || emp.branch?.name || emp.division || '',
-            departmentName: emp.departmentName || emp.department?.name || emp.section || ''
-          }));
+          return response.map((item: any) => {
+            const emp = item.employee || {};
+            return {
+              empId: emp.empId || '',
+              empCode: emp.empCode || '',
+              firstName: emp.firstName || '',
+              middleName: emp.middleName || null,
+              lastName: emp.lastName || '',
+              dateOfBirth: emp.dateOfBirth || null,
+              gender: emp.gender || '',
+              maritalStatus: emp.maritalStatus || null,
+              bloodGroup: emp.bloodGroup || null,
+              nationality: emp.nationality || 'Bhutanese',
+              socialSecurityNumber: emp.socialSecurityNumber || null,
+              cidNumber: emp.cidNumber || null,
+              hireDate: emp.hireDate || null,
+              employmentStatus: emp.employmentStatus || 'Active',
+              organizationName: '', // Will be populated later
+              branchName: '', // Will be populated later
+              departmentName: '', // Will be populated later
+              organizationId: emp.orgId || null,
+              branchId: emp.branchId || null,
+              departmentId: emp.deptId || null
+            };
+          });
         }
         return [];
-      }),
-      catchError(this.handleError)
+      })
     );
   }
 
@@ -364,6 +382,13 @@ export class LeaveService {
       catchError(error => {
         return of([]); // Return empty array on error
       })
+    );
+  }
+
+  // Get holidays by branch ID
+  getHolidaysByBranch(branchId: string): Observable<any[]> {
+    return this.http.get<any[]>(`${this.leaveApiUrl}/getHolidayByBranch/${branchId}`).pipe(
+      catchError(this.handleError)
     );
   }
 

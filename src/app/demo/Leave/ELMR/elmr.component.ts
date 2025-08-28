@@ -19,7 +19,7 @@ interface LeaveRequestUI {
   empId: string;
   empCode: string;
   name: string;
-  division?: string;
+  division: string;  // Made non-optional to match usage
   department: string;
   fromDate: string;
   toDate: string;
@@ -32,6 +32,7 @@ interface LeaveRequestUI {
   date: string;
   rawDate: string;
   duration: string;
+  [key: string]: any;  // Allow additional properties
 }
 
 @Component({
@@ -74,7 +75,9 @@ export class ELMRComponent implements OnInit {
   leaveRequests: LeaveRequestUI[] = [];
   allLeaveRequests: LeaveRequestUI[] = [];
   managerDepartment: string | null = null;
-  
+  holidays: {date: string, name: string}[] = [];
+  holidayDates: string[] = [];
+
   isCurrentUserEmployee(): boolean {
     return this.authService.isEmployee();
   }
@@ -90,6 +93,75 @@ export class ELMRComponent implements OnInit {
     this.loadDepartments();
     this.loadLeaveRequests();
     this.setupManagerDepartment();
+    this.loadHolidays();
+  }
+
+  private loadHolidays(): void {
+    const user = this.authService.currentUserValue;
+    // Safely access branch ID using type assertion
+    const branchId = (user as any)?.branchId || (user as any)?.branchID;
+    
+    if (branchId) {
+      this.leaveService.getHolidaysByBranch(branchId).subscribe({
+        next: (holidays: any[]) => {
+          this.holidays = holidays.map((h) => {
+            const date = new Date(h.holidayDate);
+            // Format as YYYY-MM-DD to match our calculation format
+            const formattedDate = [
+              date.getFullYear(),
+              String(date.getMonth() + 1).padStart(2, '0'),
+              String(date.getDate()).padStart(2, '0')
+            ].join('-')
+            
+            return {
+              date: formattedDate,
+              name: h.holidayName || 'Holiday',
+              dateObj: date
+            };
+          });
+          
+          this.holidayDates = this.holidays.map(h => h.date);
+        },
+        error: (error) => console.error('Error loading holidays:', error)
+      });
+    } else {
+      console.warn('No branch ID found for the current user');
+    }
+  }
+
+  private formatDate(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  private calculateWorkingDays(startDate: Date, endDate: Date): number {
+    if (!startDate || !endDate) return 0;
+    
+    // Make sure we have date objects
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    
+    // Reset time part to avoid timezone issues
+    start.setHours(0, 0, 0, 0);
+    end.setHours(0, 0, 0, 0);
+    
+    let count = 0;
+    const current = new Date(start);
+    
+    while (current <= end) {
+      const day = current.getDay();
+      const dateStr = this.formatDate(current);
+      
+      if (day !== 0 && !this.holidayDates.includes(dateStr)) {
+        count++;
+      }
+      
+      current.setDate(current.getDate() + 1);
+    }
+    
+    return count > 0 ? count : 1; // Return at least 1 day if start and end are the same
   }
 
   private setupManagerDepartment(): void {
@@ -429,51 +501,85 @@ export class ELMRComponent implements OnInit {
 
     return apiData.map(item => {
       try {
-        const fromDate = new Date(item.fromDate);
-        const toDate = new Date(item.toDate);
+        const fromDate = item.fromDate ? new Date(item.fromDate) : null;
+        const toDate = item.toDate ? new Date(item.toDate) : null;
         
-        const formattedDate = isNaN(fromDate.getTime()) 
-          ? 'Invalid Date' 
-          : fromDate.toLocaleDateString('en-US', {
+        // Calculate working days excluding weekends and holidays
+        const workingDays = fromDate && toDate ? this.calculateWorkingDays(fromDate, toDate) : 0;
+        
+        const formattedFromDate = fromDate && !isNaN(fromDate.getTime())
+          ? fromDate.toLocaleDateString('en-US', {
               year: 'numeric',
               month: 'short',
               day: 'numeric'
-            });
-        
-        // Use the totalDays from the API response, default to 1 if not provided
-        const totalDays = typeof item.totalDays === 'number' ? item.totalDays : 1;
-        const durationText = totalDays === 1 ? '1 day' : `${totalDays} days`;
-        
-        const normalizedStatus = item.status 
-          ? item.status.charAt(0).toUpperCase() + item.status.slice(1).toLowerCase()
-          : 'Pending';
+            })
+          : 'N/A';
+          
+        const formattedToDate = toDate && !isNaN(toDate.getTime())
+          ? toDate.toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric'
+            })
+          : 'N/A';
 
-        // Get department/division from the most likely properties
-        const department = item.department || item.division || item.dept_name || item.division_name || 'N/A';
-        
-        return {
-          id: item.id || `temp-${Math.random().toString(36).substr(2, 9)}`,
+        const result: LeaveRequestUI = {
+          id: item.id || '',
           empId: item.empId || '',
           empCode: item.empCode || '',
-          name: item.name || 'Unknown Employee',
-          department: department,
-          division: item.division || department, // Keep original division if available
-          fromDate: item.fromDate || '',
-          toDate: item.toDate || '',
-          totalDays: totalDays, // Use the calculated totalDays
-          reason: item.reason || '',
-          status: normalizedStatus,
-          image: 'assets/images/default-avatar.png',
-          date: formattedDate,
-          rawDate: item.fromDate || '',
-          duration: durationText,
+          name: item.name || 'Unknown',
+          division: item.division || 'N/A', // Ensure division is always a string
+          department: item.department || 'N/A',
+          fromDate: formattedFromDate,
+          toDate: formattedToDate,
+          // Use the calculated workingDays instead of the API's totalDays
+          // This ensures holidays and weekends are properly excluded
+          totalDays: workingDays > 0 ? workingDays : 1, // Ensure at least 1 day
+          reason: item.reason || 'No reason provided',
+          status: item.status?.toLowerCase() || 'pending',
+          image: item.image || 'assets/default-avatar.png',
           leaveBalances: item.leaveBalances || {},
-          leaveHistory: item.leaveHistory || []
+          leaveHistory: item.leaveHistory || [],
+          date: item.createdAt ? new Date(item.createdAt).toLocaleDateString() : 'N/A',
+          rawDate: item.createdAt || '',
+          duration: workingDays > 1 ? `${workingDays} days` : '1 day',
+          // Ensure all interface properties are included
+          ...item // Spread any additional properties
         };
+        
+        return result;
       } catch (error) {
+        console.error('Error processing leave request:', error, item);
         return null;
       }
-    }).filter((item): item is NonNullable<typeof item> => item !== null) as LeaveRequestUI[];
+    }).filter((item): item is any => {
+      if (!item) return false;
+      
+      // Check for required properties
+      const requiredProps: (keyof LeaveRequestUI)[] = [
+        'id', 'empId', 'empCode', 'name', 'department', 
+        'fromDate', 'toDate', 'totalDays', 'reason', 
+        'status', 'image', 'rawDate', 'duration'
+      ];
+      
+      const hasRequiredProps = requiredProps.every(prop => prop in item);
+      
+      // Check types of required properties
+      return hasRequiredProps &&
+             typeof item.id === 'string' && 
+             typeof item.empId === 'string' &&
+             typeof item.empCode === 'string' &&
+             typeof item.name === 'string' &&
+             typeof item.department === 'string' &&
+             typeof item.fromDate === 'string' &&
+             typeof item.toDate === 'string' &&
+             typeof item.totalDays === 'number' &&
+             typeof item.reason === 'string' &&
+             typeof item.status === 'string' &&
+             typeof item.image === 'string' &&
+             typeof item.rawDate === 'string' &&
+             typeof item.duration === 'string';
+    });
   }
 
   get filteredLeaves(): LeaveRequestUI[] {
@@ -675,6 +781,7 @@ export class ELMRComponent implements OnInit {
 
   openLeaveForm(): void {
     this.showRequestModal = false;
+    document.body.style.overflow = 'auto'; // Ensure scroll is enabled
     this.router.navigate(['/leave-form']);
   }
 

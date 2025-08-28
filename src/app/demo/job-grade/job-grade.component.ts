@@ -78,12 +78,23 @@ export class JobGradeComponent implements OnInit {
   ) {
     this.form = this.fb.group({
       orgId: ['', Validators.required],
-      gradeName: ['', Validators.required],
+      gradeName: ['', [Validators.required]],
+      gradeCode: [{value: '', disabled: true}],
       minSalary: ['', [Validators.required, Validators.min(0)]],
       maxSalary: ['', [Validators.required, Validators.min(0)]],
       salaryRangeValid: [true],
       salaryComponents: this.fb.array([])
     }, { validators: this.salaryRangeValidator });
+
+    // Auto-generate grade code when grade name changes
+    this.form.get('gradeName')?.valueChanges.subscribe((name: string) => {
+      if (name) {
+        const code = this.generateGradeCode(name);
+        this.form.patchValue({ gradeCode: code }, { emitEvent: false });
+      } else {
+        this.form.patchValue({ gradeCode: '' }, { emitEvent: false });
+      }
+    });
   }
 
   filterOptions = {
@@ -303,6 +314,31 @@ clearFilters(): void {
   openModal(grade?: Grade): void {
     // Reset the form and clear any existing salary components
     this.form.reset();
+    
+    // Enable/disable grade code field based on edit mode
+    const gradeCodeControl = this.form.get('gradeCode');
+    if (grade) {
+      // Edit mode - enable the grade code field
+      gradeCodeControl?.enable();
+      this.isEditMode = true;
+      this.currentGrade = grade;
+      this.form.patchValue({
+        orgId: grade.orgId,
+        gradeName: grade.gradeName,
+        gradeCode: grade.gradeCode,
+        minSalary: grade.minSalary,
+        maxSalary: grade.maxSalary
+      });
+    } else {
+      // Add mode - disable the grade code field and generate a new one
+      gradeCodeControl?.disable();
+      this.isEditMode = false;
+      this.currentGrade = null;
+      // Generate a new grade code when opening the modal for a new grade
+      const code = this.generateGradeCode('');
+      this.form.patchValue({ gradeCode: code }, { emitEvent: false });
+    }
+    
     while (this.salaryComponentsArray.length) {
       this.salaryComponentsArray.removeAt(0);
     }
@@ -338,6 +374,7 @@ clearFilters(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.errorMessage = 'Please fill all required fields correctly';
+      console.error('Form is invalid:', this.form.errors);
       return;
     }
 
@@ -348,20 +385,35 @@ clearFilters(): void {
     const selectedOrg = this.organizations.find(org => org.orgId === this.form.get('orgId')?.value);
 
     // Get the selected salary components with their values
-    const salaryComponents = this.salaryComponentsArray.value.map((comp: any) => ({
-      componentId: comp.componentId,
-      componentValue: Number(comp.componentValue) || 0,
-      isVariable: comp.isVariable || null,
-      performanceLinked: comp.performanceLinked || null,
-      revisionCycle: comp.revisionCycle || null
-    }));
+    const salaryStructures = this.salaryComponentsArray.controls.length > 0 
+      ? this.salaryComponentsArray.controls.map(control => {
+          const comp = control.value;
+          return {
+            componentId: comp.componentId,
+            componentName: comp.componentName || 'Salary Component',
+            componentValue: Number(comp.componentValue) || 0,
+            isVariable: comp.isVariable === true,
+            performanceLinked: comp.performanceLinked === true,
+            revisionCycle: comp.revisionCycle || null,
+            componentType: comp.componentType || 'Earning'
+          };
+        })
+      : [{
+          componentId: 'default-salary',
+          componentName: 'Basic Salary',
+          componentValue: Number(this.form.get('minSalary')?.value) || 0,
+          isVariable: false,
+          performanceLinked: false,
+          revisionCycle: null,
+          componentType: 'Earning'
+        }]; // Default salary component if none provided
 
     // Prepare the request body according to the API specification
     const requestBody = {
       orgId: this.form.get('orgId')?.value,
       organizationName: selectedOrg?.orgName || '',
       gradeName: gradeName,
-      gradeCode: this.form.get('gradeCode')?.value,
+      gradeCode: this.form.get('gradeCode')?.value || `GRD-${Math.random().toString(36).substr(2, 5).toUpperCase()}`,
       minSalary: Number(this.form.get('minSalary')?.value) || 0,
       maxSalary: Number(this.form.get('maxSalary')?.value) || 0,
       progressionRules: null,
@@ -369,10 +421,9 @@ clearFilters(): void {
       performanceCriteria: null,
       nextGradeId: null,
       structureName: gradeName,
-      salaryComponents: salaryComponents
+      salaryRangeValid: true,
+      salaryStructures: salaryStructures  // The backend expects salary components in this field
     };
-
-
 
     const handleSuccess = (response: any) => {
       try {
@@ -815,26 +866,29 @@ clearFilters(): void {
     );
   }
 
+  private generateGradeCode(gradeName: string): string {
+    // Generate a random alphabet (A-Z)
+    const randomAlphabet = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+    // Generate a random number between 1 and 9
+    const randomNumber = Math.floor(Math.random() * 9) + 1;
+    
+    return `${randomAlphabet}${randomNumber}`;
+  }
+
   private resetForm(): void {
     // Reset the form
     this.form.reset();
 
-    // Clear the salary components array
-    while (this.salaryComponentsArray.length !== 0) {
-      this.salaryComponentsArray.removeAt(0);
-    }
-
-    // Reset other form-related properties
     this.isEditMode = false;
     this.currentGrade = null;
     this.errorMessage = '';
     this.selectedComponentId = '';
     this.showSalaryComponentForm = false;
 
-    // Reset the form's validation state
-    Object.keys(this.form.controls).forEach(key => {
-      const control = this.form.get(key);
-      control?.setErrors(null);
-    });
+    // Clear the form array
+    const salaryComponentsArray = this.form.get('salaryComponents') as FormArray;
+    while (salaryComponentsArray.length !== 0) {
+      salaryComponentsArray.removeAt(0);
+    }
   }
 }

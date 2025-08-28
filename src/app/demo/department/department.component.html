@@ -188,6 +188,22 @@
               <div *ngIf="departmentForm.get('dept_name')?.hasError('minlength')">Department name must be at least 3 characters</div>
             </div>
           </div>
+
+          <div class="col-md-6" *ngIf="isEditMode">
+            <label for="dept_code" class="form-label">Department Code <span class="text-danger">*</span></label>
+            <div class="input-group">
+              <input
+                type="text"
+                class="form-control"
+                id="dept_code"
+                formControlName="dept_code"
+                [ngClass]="{ 'is-invalid': departmentForm.get('dept_code')?.invalid && departmentForm.get('dept_code')?.touched }"
+                placeholder="e.g., HR001">
+            </div>
+            <div *ngIf="departmentForm.get('dept_code')?.invalid && departmentForm.get('dept_code')?.touched" class="invalid-feedback d-block">
+              <div *ngIf="departmentForm.get('dept_code')?.hasError('required')">Department code is required</div>
+            </div>
+          </div>
       
           <div class="col-md-6">
             <label for="org_id" class="form-label">Organization <span class="text-danger">*</span></label>

@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LeaveService } from '../../../services/leave.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 export interface LeaveAllocation {
   allocationId: string;
@@ -35,14 +36,24 @@ export class LeaveAllocationDetailsComponent implements OnInit {
   currentPage: number = 1;
   itemsPerPage: number = 10;
 
+  showBackButton = true;
+
   constructor(
     private route: ActivatedRoute,
     private router: Router,
-    private leaveService: LeaveService
+    private leaveService: LeaveService,
+    private authService: AuthService
   ) {}
 
   ngOnInit(): void {
     this.employeeId = this.route.snapshot.paramMap.get('empId') || '';
+    const currentUser = this.authService.currentUserValue;
+    
+    // Hide back button if the current user is viewing their own details
+    if (currentUser && currentUser.empId === this.employeeId) {
+      this.showBackButton = false;
+    }
+
     if (this.employeeId) {
       this.loadLeaveAllocations();
     } else {
