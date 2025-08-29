@@ -199,7 +199,8 @@
           </div>
         </div>
         
-        <div class="col-md-6">
+        <!-- Hidden program code field that's always present in the form but only shown in edit mode -->
+        <div class="col-md-6" *ngIf="isEditMode">
           <label for="programCode" class="form-label">Program Code *</label>
           <input 
             type="text" 
@@ -207,20 +208,14 @@
             id="programCode"
             formControlName="programCode"
             [class.is-invalid]="form.get('programCode')?.invalid && form.get('programCode')?.touched"
-            placeholder="Enter program code (e.g., PRG-001)">
+            title="Program code">
           <div *ngIf="form.get('programCode')?.errors?.['required'] && form.get('programCode')?.touched" class="invalid-feedback">
             Program code is required
           </div>
-          <div *ngIf="form.get('programCode')?.errors?.['minlength']" class="invalid-feedback">
-            Program code must be at least 3 characters
-          </div>
-          <div *ngIf="form.get('programCode')?.errors?.['maxlength']" class="invalid-feedback">
-            Program code cannot exceed 20 characters
-          </div>
-          <div *ngIf="form.get('programCode')?.errors?.['pattern']" class="invalid-feedback">
-            Only letters, numbers, hyphens and underscores are allowed
-          </div>
         </div>
+        
+        <!-- Hidden field for program code in add mode -->
+        <input type="hidden" formControlName="programCode">
             
         <div class="col-md-6">
           <label for="programType" class="form-label">Program Type *</label>

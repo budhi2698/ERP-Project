@@ -96,6 +96,15 @@ export class EmpTypeComponent implements OnInit {
     'Administration'
   ];
 
+  // Category options
+  categoryOptions = [
+    'Promotional',
+    'Lateral',
+    'Administrative',
+    'Request',
+    'Temporary'
+  ];
+
   // Template Refs
   @ViewChild('transferModal') private transferModalRef!: TemplateRef<any>;
   @ViewChild('viewTransferModal') private viewTransferModalRef!: TemplateRef<any>;
@@ -111,6 +120,7 @@ export class EmpTypeComponent implements OnInit {
       transferTypeId: [''],
       orgId: ['', [Validators.required]],
       transferName: ['', [Validators.required, Validators.maxLength(100)]],
+      transferCode: ['', [Validators.maxLength(20)]],
       category: ['', [Validators.required, Validators.maxLength(50)]],
       requiresConsent: [false],
       hasProbation: [false],
@@ -144,12 +154,18 @@ export class EmpTypeComponent implements OnInit {
       transferTypeId: '',
       orgId: '',
       transferName: '',
+      transferCode: '',
       category: '',
       requiresConsent: false,
       hasProbation: false,
       probationDays: 0,
       createdDate: new Date().toISOString()
     });
+    
+    // Clear validators for transfer code in add mode
+    this.form.get('transferCode')?.clearValidators();
+    this.form.get('transferCode')?.updateValueAndValidity();
+    
     this.modalService.open(this.transferModalRef, { size: 'lg', centered: true });
   }
   
@@ -173,12 +189,17 @@ export class EmpTypeComponent implements OnInit {
       transferTypeId: transferType.transferTypeId,
       orgId: transferType.orgId,
       transferName: transferType.transferName,
+      transferCode: transferType.transferCode,
       category: transferType.category,
       requiresConsent: transferType.requiresConsent,
       hasProbation: transferType.hasProbation,
       probationDays: transferType.probationDays || 0,
       createdDate: transferType.createdDate || new Date().toISOString()
     });
+    
+    // Add required validator for transfer code in edit mode
+    this.form.get('transferCode')?.setValidators([Validators.required, Validators.maxLength(20)]);
+    this.form.get('transferCode')?.updateValueAndValidity();
     
     // Update validators based on probation status
     if (transferType.hasProbation) {
@@ -309,11 +330,17 @@ export class EmpTypeComponent implements OnInit {
     this.isLoading = true;
     const formData = this.form.getRawValue();
     
+    // Generate transfer code if it's a new record and code is empty
+    if (!this.isEditMode && !formData.transferCode) {
+      formData.transferCode = this.generateTransferCode(formData.transferName);
+    }
+    
     // Prepare the transfer type data according to the API expected format
     const transferTypeData: any = {
       transferTypeId: formData.transferTypeId || this.generateUUID(),
       orgId: formData.orgId || this.organizations[0]?.orgId || '3fa85f64-5717-4562-b3fc-2c963f66afa6',
       transferName: formData.transferName,
+      transferCode: formData.transferCode,
       category: formData.category,
       requiresConsent: Boolean(formData.requiresConsent),
       hasProbation: Boolean(formData.hasProbation),
@@ -379,6 +406,39 @@ export class EmpTypeComponent implements OnInit {
     });
   }
   
+  generateTransferCode(name: string): string {
+    if (!name) return '';
+    
+    // Check for special cases first
+    const specialCases: {[key: string]: string} = {
+      'Promotional': 'PROM-MGR',
+      'Department Shift': 'LAT-DEP',
+      'Admin Office Relocation': 'ADM-LOC',
+      'Employee Request Transfer': 'REQ-TRF',
+      'Temporary Assignment': 'TMP-ASSGN',
+      'Volunteer Assignments': 'VOL001',
+      'New Reason': 'NW002',
+      'NewReason': 'NWE002'
+    };
+
+    // Check if the name matches any special case
+    if (specialCases[name]) {
+      return specialCases[name];
+    }
+
+    // Default code generation logic
+    const words = name.split(' ');
+    if (words.length === 1) {
+      // For single word, take first 3-4 characters and make uppercase
+      return name.substring(0, 4).toUpperCase();
+    } else {
+      // For multiple words, take first 3 characters of first word and first 3 of last word
+      const first = words[0].substring(0, 3).toUpperCase();
+      const last = words[words.length - 1].substring(0, 3).toUpperCase();
+      return `${first}-${last}`;
+    }
+  }
+
   private generateUUID(): string {
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
       const r = Math.random() * 16 | 0;

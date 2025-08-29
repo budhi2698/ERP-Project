@@ -172,8 +172,8 @@ export class DepartmentComponent implements OnInit {
         if (response && response.success) {
           this.departments = response.data.map(dept => ({
             ...dept,
-            org_name: dept.organization?.orgName || 'N/A',
-            branch_name: dept.branch?.branchName || 'N/A',
+            org_name: dept.org_name || 'N/A',
+            branch_name: dept.branch_name || 'N/A',
             sub_departments_count: dept.sub_departments?.length || 0
           }));
           this.applyFilters();
@@ -372,6 +372,7 @@ export class DepartmentComponent implements OnInit {
       next: (response: DepartmentResponse) => {
         if (response && response.success) {
           const dept = response.data;
+
           // Set form values with the detailed department data
           this.departmentForm.patchValue({
             org_id: dept.organization?.orgId || '',

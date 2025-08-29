@@ -322,6 +322,22 @@ export class EmpTrainingComponent implements OnInit {
     }
   }
 
+  private generateProgramCode(programName: string): string {
+    if (!programName) return '';
+    
+    // Get first letter of each word and convert to uppercase
+    const letters = programName
+      .split(' ')
+      .filter(word => word.length > 0)
+      .map(word => word[0].toUpperCase())
+      .join('');
+    
+    // Generate a 3-digit number (padded with leading zeros)
+    const randomNum = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
+    
+    return `${letters}${randomNum}`;
+  }
+
   openAddModal(): void {
     if (!this.canEdit) return;
     
@@ -360,6 +376,14 @@ export class EmpTrainingComponent implements OnInit {
       status: 'Planned'
     });
     
+    // Subscribe to program name changes to update the code
+    this.form.get('programName')?.valueChanges.subscribe((name: string) => {
+      if (name && !this.isEditMode) {
+        const generatedCode = this.generateProgramCode(name);
+        this.form.get('programCode')?.setValue(generatedCode, { emitEvent: false });
+      }
+    });
+    
     this.modalRef = this.modalService.open(this.trainingModalRef, { size: 'lg' });
   }
 
@@ -386,6 +410,8 @@ export class EmpTrainingComponent implements OnInit {
       maxSeats: program.maxSeats,
       isActive: program.isActive
     });
+    
+    // Program code field is now editable in edit mode
     
     this.modalRef = this.modalService.open(this.trainingModalRef, { size: 'lg' });
   }

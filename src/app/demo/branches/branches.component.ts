@@ -294,14 +294,29 @@ export class BranchesComponent implements OnInit {
     if (this['branchNameSubscription']) {
       this['branchNameSubscription'].unsubscribe();
     }
-    
-    this.branchForm.patchValue({
-      orgId: branch.orgId,
-      branchName: branch.branchName,
-      branchCode: branch.branchCode,
-      dzongkhag: branch.dzongkhag,
-      thromde: branch.thromde,
-      operationalStatus: branch.operationalStatus
+
+    // Fetch the full branch details to ensure orgId is present
+    this.branchesService.getBranch(branch.branchId).subscribe({
+      next: (fullBranch) => {
+        this.branchForm.patchValue({
+          orgId: fullBranch.orgId,
+          branchName: fullBranch.branchName,
+          branchCode: fullBranch.branchCode,
+          dzongkhag: fullBranch.dzongkhag,
+          thromde: fullBranch.thromde,
+          operationalStatus: fullBranch.operationalStatus
+        });
+      },
+      error: (error) => {
+        console.error('Failed to load full branch details for editing', error);
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'Failed to load branch details. Please try again.',
+          confirmButtonText: 'OK'
+        });
+        this.closeModal();
+      }
     });
     
     this.modalRef = this.modalService.open(modal, { 

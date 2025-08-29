@@ -29,8 +29,10 @@ export interface Branch {
 
 export interface Department {
   dept_id: string;
-  organization: Organization;
-  branch: Branch;
+  organization?: Organization;
+  branch?: Branch;
+  org_name?: string;
+  branch_name?: string;
   dept_name: string;
   dept_code: string | null;
   parent_department: Department | null;

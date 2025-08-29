@@ -244,11 +244,11 @@ export const routes: Routes = [
       },
       {
         path: 'emp-transfer',
-        loadComponent: () => import('./demo/Transfer/emp-transfer-bak/emp-transfer.component').then((c) => c.EmpTransferComponent)
+        loadComponent: () => import('./demo/Transfer/emp-transfer/emp-transfer.component').then((c) => c.EmpTransferComponent)
       },
       {
         path: 'transfer/transfer-types',
-        loadComponent: () => import('./demo/Transfer/emp-type-bak/emp-type.component').then((c) => c.EmpTypeComponent)
+        loadComponent: () => import('./demo/Transfer/emp-type/emp-type.component').then((c) => c.EmpTypeComponent)
       },
       // Redirect transfer-types to emp-type
       {

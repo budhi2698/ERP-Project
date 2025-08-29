@@ -175,23 +175,40 @@
             </div>
           </div>
           
-          <div class="col-md-6">
-            <label for="category" class="form-label">Category *</label>
+          <div class="col-md-6" *ngIf="isEditMode">
+            <label for="transferCode" class="form-label">Transfer Code</label>
             <input 
               type="text" 
               class="form-control" 
+              id="transferCode"
+              formControlName="transferCode"
+              [class.is-invalid]="form.get('transferCode')?.invalid && form.get('transferCode')?.touched">
+            <div 
+              *ngIf="form.get('transferCode')?.errors?.['maxlength']" 
+              class="invalid-feedback">
+              Maximum length is 20 characters
+            </div>
+            <small class="form-text text-muted">
+              Transfer code will be auto-generated if left empty
+            </small>
+          </div>
+          
+          <div class="col-md-6">
+            <label for="category" class="form-label">Category *</label>
+            <select 
+              class="form-select" 
               id="category"
               formControlName="category"
               [class.is-invalid]="form.get('category')?.invalid && form.get('category')?.touched">
+              <option value="">Select Category</option>
+              <option *ngFor="let category of categoryOptions" [value]="category">
+                {{ category }}
+              </option>
+            </select>
             <div 
-              *ngIf="form.get('category')?.errors?.['required'] && form.get('category')?.touched" 
+              *ngIf="form.get('category')?.invalid && form.get('category')?.touched" 
               class="invalid-feedback">
               Category is required
-            </div>
-            <div 
-              *ngIf="form.get('category')?.errors?.['maxlength']" 
-              class="invalid-feedback">
-              Maximum length is 50 characters
             </div>
           </div>
           
