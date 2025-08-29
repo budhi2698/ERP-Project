@@ -212,6 +212,65 @@
     }
   }
 
+  // Department search
+  .department-search {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 20px;
+}
+
+.department-search .search-box {
+  position: relative;
+  max-width: 300px;
+  width: 100%;
+}
+
+.department-search .search-box i {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #9ca3af;
+}
+
+.department-search .search-box input {
+  width: 100%;
+  padding: 12px 16px 12px 40px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 14px;
+  background: white;
+  
+  &:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  }
+  
+  &::placeholder {
+    color: #9ca3af;
+  }
+}
+  // Clear search button
+  .clear-search-btn {
+    background: #ef4444;
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 0.2s;
+    
+    &:hover {
+      background: #dc2626;
+    }
+  }
+
   // Enhanced Department Folders View
   .departments-view {
     .departments-grid {
@@ -650,6 +709,11 @@
     }
   }
 
+  // Documents content wrapper
+  .documents-content {
+    margin-top: 16px;
+  }
+
   // Enhanced document table with better indicators
   .documents-table {
     width: 100%;
@@ -679,20 +743,20 @@
         
         // Enhanced row styling
         &.my-document {
-          background: #f0fdf4;
+          background: #f5f5f5;
         }
         
         &.cross-department {
-          background: #fef3c7;
+          background: #f5f5f5;
         }
         
         &:hover:not(.restricted) {
-          background: #f9fafb;
+          background: #f5f5f5;  // Unified light gray hover for all users
         }
         
         &.restricted {
           opacity: 0.7;
-          background: #fef2f2;
+          background: #f5f5f5;
         }
         
         td {
@@ -939,23 +1003,30 @@
 
   // Enhanced modal styles
   .modal {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-    
-    .modal-content {
-      background: white;
-      border-radius: 8px;
-      width: 90%;
-      max-width: 500px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+  // position: fixed;
+  // top: 0;
+  // left: 0;
+  // right: 0;
+  // bottom: 0;
+  margin-top: 40px;
+  margin-bottom: 20px;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px 0;  // Add padding for top/bottom
+  overflow-y: auto;  // Make modal scrollable
+  
+  .modal-content {
+    background: white;
+    border-radius: 8px;
+    width: 90%;
+    max-width: 500px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    margin: auto;  // Center content
+    max-height: calc(100vh - 40px);  // Prevent overflow
+    overflow-y: auto; 
       
       .modal-header {
         padding: 20px 24px 16px;
@@ -1096,6 +1167,69 @@
             line-height: 1.4;
           }
           
+          // Department selection for admin uploads
+          .department-select-container {
+            position: relative;
+            
+            .department-select {
+              width: 100%;
+              padding: 8px 12px;
+              border: 1px solid #d1d5db;
+              border-radius: 6px;
+              font-size: 14px;
+              background: white;
+              cursor: pointer;
+              
+              &:focus {
+                outline: none;
+                border-color: #3b82f6;
+                box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+              }
+            }
+            
+            .selected-dept-info {
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              margin-top: 8px;
+              padding: 8px 12px;
+              background: #f8fafc;
+              border: 1px solid #e2e8f0;
+              border-radius: 6px;
+              font-size: 13px;
+              color: #475569;
+              
+              i {
+                font-size: 16px;
+              }
+              
+              .dept-code {
+                font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+                background: #f1f5f9;
+                padding: 2px 6px;
+                border-radius: 3px;
+                font-size: 11px;
+                color: #64748b;
+              }
+            }
+          }
+          
+          .admin-help {
+            display: block;
+            margin-top: 6px;
+            color: #1d4ed8;
+            font-size: 12px;
+            line-height: 1.4;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            
+            i {
+              color: #fbbf24;
+              font-size: 10px;
+            }
+          }
+          
           .file-upload {
             display: flex;
             align-items: center;
@@ -1168,6 +1302,11 @@
             &.employee-upload {
               background: #f0fdf4;
               border-color: #bbf7d0;
+            }
+            
+            &.manager-upload {
+              background: #fffbeb;
+              border-color: #fed7aa;
             }
             
             i {
@@ -1648,6 +1787,106 @@
       }
     }
   }
+  .pagination-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 20px;
+  padding: 15px;
+  background-color: #f8f9fa;
+  border-radius: 8px;
+  border: 1px solid #e9ecef;
+  
+  .pagination-info {
+    font-size: 14px;
+    color: #6c757d;
+  }
+  
+  .pagination-buttons {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    
+    .pagination-btn {
+      padding: 6px 10px;
+      border: 1px solid #dee2e6;
+      background: white;
+      color: #007bff;
+      cursor: pointer;
+      border-radius: 4px;
+      
+      &:hover:not(:disabled) {
+        background-color: #e9ecef;
+      }
+      
+      &:disabled {
+        color: #6c757d;
+        cursor: not-allowed;
+      }
+    }
+    
+    .page-numbers {
+      display: flex;
+      gap: 5px;
+      
+      .page-number {
+        padding: 6px 12px;
+        border: 1px solid #dee2e6;
+        background: white;
+        color: #007bff;
+        cursor: pointer;
+        border-radius: 4px;
+        
+        &:hover {
+          background-color: #e9ecef;
+        }
+        
+        &.active {
+          background-color: #007bff;
+          color: white;
+          border-color: #007bff;
+        }
+      }
+    }
+  }
+  
+  .page-size-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    label {
+      font-size: 14px;
+      color: #6c757d;
+    }
+    
+    select {
+      padding: 5px;
+      border: 1px solid #ced4da;
+      border-radius: 4px;
+    }
+  }
+}
+
+// Responsive design
+@media (max-width: 768px) {
+  .pagination-controls {
+    flex-direction: column;
+    gap: 15px;
+    
+    .pagination-buttons {
+      order: 1;
+    }
+    
+    .pagination-info {
+      order: 2;
+    }
+    
+    .page-size-selector {
+      order: 3;
+    }
+  }
+}
 
   // Responsive Design
   @media (max-width: 768px) {
