@@ -1,182 +1,429 @@
-
 <div class="rbac-dashboard">
-  <header class="dashboard-header">
+  <!-- Header Section -->
+  <div class="dashboard-header">
     <div class="header-actions">
-      <h1 class="dashboard-title">Permission Management</h1>
-
-      <div *ngIf="userId" class="action-buttons">
-        <button class="edit-button" (click)="toggleEditMode()" *ngIf="!isEditMode">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M3 17.25V21H6.75L17.81 9.94L14.06 6.19L3 17.25ZM20.71 7.04C21.1 6.65 21.1 6.02 20.71 5.63L18.37 3.29C17.98 2.9 17.35 2.9 16.96 3.29L15.13 5.12L18.88 8.87L20.71 7.04Z" fill="currentColor"/>
-          </svg>
-          Edit Permissions
-        </button>
-        <div *ngIf="isEditMode" class="edit-mode-actions">
-          <button class="save-button" (click)="savePermissions()">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M17 3H5C3.89 3 3 3.9 3 5V19C3 20.1 3.89 21 5 21H19C20.1 21 21 20.1 21 19V7L17 3ZM19 19H5V5H16.17L19 7.83V19ZM12 12C10.34 12 9 13.34 9 15C9 16.66 10.34 18 12 18C13.66 18 15 16.66 15 15C15 13.34 13.66 12 12 12ZM6 6H15V10H6V6Z" fill="currentColor"/>
-            </svg>
-            Save Changes
-          </button>
-          <button class="cancel-button" (click)="toggleEditMode()">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12L19 6.41Z" fill="currentColor"/>
-            </svg>
-            Cancel
-          </button>
+      <h1 class="dashboard-title">Role-Based Access Control</h1>
+      <div class="edit-mode-actions">
+        <div class="action-buttons">
+          @if (isEditMode) {
+            <button class="save-button" (click)="savePermissions()">
+              <i class="fas fa-save"></i>
+              Save Changes
+            </button>
+            <button class="cancel-button" (click)="toggleEditMode()">
+              <i class="fas fa-times"></i>
+              Cancel
+            </button>
+          } @else {
+            <button class="edit-button" (click)="toggleEditMode()">
+              <i class="fas fa-edit"></i>
+              Edit Permissions
+            </button>
+          }
         </div>
-      </div>
-    </div>
-  </header>
-
-  <div *ngIf="isNewUser && !isEditMode" class="new-user-indicator">
-    <span class="indicator-icon">👤</span>
-    <span>This user has no permissions set up yet.</span>
-    <button class="setup-button" (click)="toggleEditMode()">Set Up Permissions</button>
-  </div>
-  
-  <!-- Permission Controls -->
-  <div *ngIf="isEditMode" class="permission-controls">
-    <div class="control-row">
-      <div class="control-group">
-        <label for="permissionType">Permission Type</label>
-        <select id="permissionType" [(ngModel)]="permissionType" class="form-control" (change)="onPermissionTypeChange()">
-          <option value="GRANT">Grant</option>
-          <option value="TEMPORARY">Temporary</option>
-        </select>
-      </div>
-
-      <div class="control-group">
-        <label>Selected Menu(s)</label>
-        <div class="selected-menu-display" [class.multi-module]="isMultiModuleSelection && selectedMenuIds.length > 1">
-          {{ getSelectedMenusDisplay() }}
-          <span *ngIf="isMultiModuleSelection && selectedMenuIds.length > 3" 
-                class="tooltip-trigger" 
-                [title]="getMenuNames(selectedMenuIds)">
-            
-          </span>
-        </div>
-        <div *ngIf="isMultiModuleSelection && selectedMenuIds.length > 0" class="selected-count">
-          Total modules selected: {{ selectedMenuIds.length }}
-        </div>
-      </div>
-
-      <div class="control-group" *ngIf="showExpiryDate">
-        <label for="expiryDate">Expiry Date *</label>
-        <input type="date" id="expiryDate" [(ngModel)]="expiryDate" class="form-control date-picker" 
-               [min]="minDate" [required]="permissionType === 'TEMPORARY'">
-        <div *ngIf="permissionType === 'TEMPORARY' && !expiryDate" class="text-danger small">
-          Expiry date is required
-        </div>
-      </div>
-
-      <div class="control-group" *ngIf="showExpiryDate">
-        <label for="expiryTime">Expiry Time *</label>
-        <input type="time" id="expiryTime" [(ngModel)]="expiryTime" class="form-control time-picker"
-               [required]="permissionType === 'TEMPORARY'">
-        <div *ngIf="permissionType === 'TEMPORARY' && !expiryTime" class="text-danger small">
-          Expiry time is required
-        </div>
-      </div>
-
-      <div class="control-group">
-        <label for="isActive">Status</label>
-        <select id="isActive" [(ngModel)]="isActive" class="form-control">
-          <option [ngValue]="true">Active</option>
-          <option [ngValue]="false">Inactive</option>
-        </select>
       </div>
     </div>
   </div>
 
-  <main class="permission-container">
-    <div *ngIf="loading()" class="loading-message">Loading permissions...</div>
-    <div *ngIf="error()" class="error-message">{{error()}}</div>
-
-    <div class="permission-group" *ngFor="let group of permissionGroups()">
-      <div class="group-header" (click)="toggleGroup(group.id); selectedMenuId = group.id">
-        <div class="group-title-container">
-          <span class="group-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM12 20C7.59 20 4 16.41 4 12C4 7.59 7.59 4 12 4C16.41 4 20 7.59 20 12C20 16.41 16.41 20 12 20Z" fill="currentColor"/>
-              <path d="M12 7C11.45 7 11 7.45 11 8V12C11 12.55 11.45 13 12 13H16C16.55 13 17 12.55 17 12C17 11.45 16.55 11 16 11H13V8C13 7.45 12.55 7 12 7Z" fill="currentColor"/>
-            </svg>
-          </span>
-          <h2 class="group-title">{{ group.name }}</h2>
-        </div>
-        <span class="toggle-icon">{{ group.expanded ? '−' : '+' }}</span>
+  <!-- New User Indicator -->
+  @if (isNewUser && !isEditMode) {
+    <div class="new-user-indicator">
+      <div class="indicator-content">
+        <span class="indicator-icon">👤</span>
+        <span>This user has no permissions assigned yet</span>
       </div>
+      <button class="setup-button" (click)="toggleEditMode()">
+        <i class="fas fa-cog"></i>
+        Setup Permissions
+      </button>
+    </div>
+  }
 
-      <div class="group-content" *ngIf="group.expanded">
-        <div class="sub-group" *ngIf="group.subGroups">
-          <div class="sub-group-item" *ngFor="let subGroup of group.subGroups">
-            <div class="sub-group-header" (click)="selectedMenuId = subGroup.id">
-              <h3 class="sub-group-title">{{ subGroup.name }}</h3>
+  <!-- Permission Controls (Only shown in edit mode) -->
+  @if (isEditMode) {
+    <div class="permission-controls">
+      <div class="control-row">
+        <div class="control-group">
+          <label>Selected Modules:</label>
+          <div class="selected-menu-display" [class.multi-module]="isMultiModuleSelection">
+            {{ getSelectedMenusDisplay() }}
+          </div>
+        </div>
+        
+        <div class="control-group">
+          <label>Permission Type:</label>
+          <select class="form-control" [(ngModel)]="permissionType">
+            <option value="GRANT">Grant</option>
+            <option value="REVOKE">Revoke</option>
+          </select>
+        </div>
+        
+        @if (showExpiryDate) {
+          <div class="control-group">
+            <label>Expiry Date:</label>
+            <input type="date" class="form-control" [(ngModel)]="expiryDate" [min]="minDate">
+          </div>
+          
+          <div class="control-group">
+            <label>Expiry Time:</label>
+            <input type="time" class="form-control" [(ngModel)]="expiryTime">
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Main Content Area -->
+  @if (loading()) {
+    <div class="loading-message">
+      <i class="fas fa-spinner fa-spin"></i>
+      Loading permissions...
+    </div>
+  } @else if (error()) {
+    <div class="error-message">
+      <i class="fas fa-exclamation-triangle"></i>
+      {{ error() }}
+    </div>
+  } @else {
+    <div class="rbac-layout">
+      <!-- Left Sidebar - Main Modules -->
+      <div class="modules-sidebar">
+        <div class="sidebar-header">
+          <h3>Modules</h3>
+        </div>
+        <div class="modules-list">
+          @for (group of permissionGroups(); track group.id) {
+            <div 
+              class="module-item"
+              [class.has-access]="group.hasAccess && !isEditMode"
+              [class.no-access]="!group.hasAccess && !isEditMode"
+              [class.edit-mode]="isEditMode"
+              (click)="selectGroup(group)"
+            >
+              <div class="module-content">
+                @if (group.icon) {
+                  <i class="module-icon" [class]="group.icon"></i>
+                }
+                <span class="module-name">{{ group.name }}</span>
+                @if (group.subGroups && group.subGroups.length > 0) {
+                  <i class="fas fa-chevron-right expand-icon"></i>
+                }
+              </div>
+              
+              <!-- Access indicator for view mode -->
+              @if (!isEditMode) {
+                <div class="access-indicator">
+                  @if (group.hasAccess) {
+                    <span class="access-badge granted">
+                      <i class="fas fa-check-circle"></i>
+                      Access
+                    </span>
+                  } @else {
+                    <span class="access-badge denied">
+                      <i class="fas fa-times-circle"></i>
+                      No Access
+                    </span>
+                  }
+                </div>
+              }
             </div>
-          </div>
-        </div>
-
-        <div class="group-permissions">
-          <div class="group-permissions-header">
-            <h3>{{ group.subGroups?.length ? 'Apply to all submodules:' : 'Module Permissions:' }}</h3>
-          </div>
-          <div class="group-permission-options">
-            <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'view')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'view')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'view', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">View</span>
-            </label>
-            
-            <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'create')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'create')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'create', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Create</span>
-            </label>
-            
-            <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'update')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'update')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'update', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Update</span>
-            </label>
-            
-            <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'delete')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'delete')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'delete', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Delete</span>
-            </label>
-            
-            <label class="permission-option">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'export')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'export')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'export', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Export</span>
-            </label>
-            
-            <label class="permission-option" *ngIf="hasSubgroupWithApprove(group)">
-              <input type="checkbox" 
-                [checked]="isPermissionCheckedForAllSubmodules(group.id, 'approve')"
-                [indeterminate]="isPermissionIndeterminate(group.id, 'approve')"
-                (change)="isEditMode && togglePermissionForAllSubmodules(group.id, 'approve', $event.target.checked)"
-                [disabled]="!isEditMode">
-              <span class="option-label" [class.disabled]="!isEditMode">Approve</span>
-            </label>
-          </div>
+          }
         </div>
       </div>
+
+      <!-- Center Panel - Sub Modules (shown when main module has children) -->
+      @if (selectedGroup() && selectedGroup()?.subGroups && selectedGroup()?.subGroups!.length > 0) {
+        <div class="submodules-panel">
+          <div class="panel-header">
+            <h3>{{ selectedGroup()?.name }} Sub Modules</h3>
+          </div>
+          <div class="submodules-list">
+            @for (subGroup of selectedGroup()?.subGroups; track subGroup.id) {
+              <div 
+                class="submodule-item"
+                [class.has-access]="subGroup.hasAccess && !isEditMode"
+                [class.no-access]="!subGroup.hasAccess && !isEditMode"
+                [class.edit-mode]="isEditMode"
+                (click)="selectSubGroup(subGroup)"
+              >
+                <div class="submodule-content">
+                  <span class="submodule-name">{{ subGroup.name }}</span>
+                </div>
+                
+                <!-- Access indicator for view mode -->
+                @if (!isEditMode) {
+                  <div class="access-indicator">
+                    @if (subGroup.hasAccess) {
+                      <div class="permission-badges">
+                        @if (subGroup.permissions.view) {
+                          <span class="permission-badge view">View</span>
+                        }
+                        @if (subGroup.permissions.create) {
+                          <span class="permission-badge create">Create</span>
+                        }
+                        @if (subGroup.permissions.update) {
+                          <span class="permission-badge update">Update</span>
+                        }
+                        @if (subGroup.permissions.delete) {
+                          <span class="permission-badge delete">Delete</span>
+                        }
+                        @if (subGroup.permissions.export) {
+                          <span class="permission-badge export">Export</span>
+                        }
+                        @if (subGroup.permissions.approve) {
+                          <span class="permission-badge approve">Approve</span>
+                        }
+                      </div>
+                    } @else {
+                      <span class="no-access-text">No Access</span>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Right Panel - Permissions -->
+      <div class="permissions-panel">
+        @if (selectedSubGroup()) {
+          <!-- Sub Module Permissions -->
+          <div class="panel-header">
+            <h3>{{ selectedSubGroup()?.name }} Permissions</h3>
+          </div>
+          
+          @if (isEditMode) {
+            <div class="permissions-grid edit-mode">
+              <div class="permission-item" (click)="togglePermission('subgroup', 'view')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedSubGroup()?.permissions.view" readonly>
+                  <label>View</label>
+                </div>
+              </div>
+              
+              <div class="permission-item" (click)="togglePermission('subgroup', 'create')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedSubGroup()?.permissions.create" readonly>
+                  <label>Create</label>
+                </div>
+              </div>
+              
+              <div class="permission-item" (click)="togglePermission('subgroup', 'update')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedSubGroup()?.permissions.update" readonly>
+                  <label>Update</label>
+                </div>
+              </div>
+              
+              <div class="permission-item" (click)="togglePermission('subgroup', 'delete')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedSubGroup()?.permissions.delete" readonly>
+                  <label>Delete</label>
+                </div>
+              </div>
+              
+              <div class="permission-item" (click)="togglePermission('subgroup', 'export')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedSubGroup()?.permissions.export" readonly>
+                  <label>Export</label>
+                </div>
+              </div>
+              
+              @if (selectedSubGroup()?.permissions.approve !== undefined) {
+                <div class="permission-item" (click)="togglePermission('subgroup', 'approve')">
+                  <div class="permission-checkbox">
+                    <input type="checkbox" [checked]="selectedSubGroup()?.permissions.approve" readonly>
+                    <label>Approve</label>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <!-- View Mode - Show granted permissions in a user-friendly way -->
+            <div class="permissions-display view-mode">
+              @if (selectedSubGroup()?.hasAccess) {
+                <div class="granted-permissions">
+                  <h4>Granted Permissions:</h4>
+                  <div class="permission-badges">
+                    @if (selectedSubGroup()?.permissions.view) {
+                      <div class="permission-card view">
+                        <i class="fas fa-eye"></i>
+                        <span>View</span>
+                        <small>Can view records and data</small>
+                      </div>
+                    }
+                    @if (selectedSubGroup()?.permissions.create) {
+                      <div class="permission-card create">
+                        <i class="fas fa-plus"></i>
+                        <span>Create</span>
+                        <small>Can create new records</small>
+                      </div>
+                    }
+                    @if (selectedSubGroup()?.permissions.update) {
+                      <div class="permission-card update">
+                        <i class="fas fa-edit"></i>
+                        <span>Update</span>
+                        <small>Can modify existing records</small>
+                      </div>
+                    }
+                    @if (selectedSubGroup()?.permissions.delete) {
+                      <div class="permission-card delete">
+                        <i class="fas fa-trash"></i>
+                        <span>Delete</span>
+                        <small>Can remove records</small>
+                      </div>
+                    }
+                    @if (selectedSubGroup()?.permissions.export) {
+                      <div class="permission-card export">
+                        <i class="fas fa-download"></i>
+                        <span>Export</span>
+                        <small>Can export data</small>
+                      </div>
+                    }
+                    @if (selectedSubGroup()?.permissions.approve) {
+                      <div class="permission-card approve">
+                        <i class="fas fa-check"></i>
+                        <span>Approve</span>
+                        <small>Can approve requests</small>
+                      </div>
+                    }
+                  </div>
+                </div>
+              } @else {
+                <div class="no-permissions">
+                  <i class="fas fa-lock"></i>
+                  <h4>No Access</h4>
+                  <p>This user has no permissions for this module.</p>
+                </div>
+              }
+            </div>
+          }
+        } @else if (selectedGroup() && (!selectedGroup()?.subGroups || selectedGroup()?.subGroups!.length === 0)) {
+          <!-- Main Module Permissions (no sub modules) -->
+          <div class="panel-header">
+            <h3>{{ selectedGroup()?.name }} Permissions</h3>
+          </div>
+          
+          @if (isEditMode) {
+            <div class="permissions-grid edit-mode">
+              <div class="permission-item" (click)="togglePermission('group', 'view')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedGroup()?.permissions?.view" readonly>
+                  <label>View</label>
+                </div>
+              </div>
+              
+              <div class="permission-item" (click)="togglePermission('group', 'create')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedGroup()?.permissions?.create" readonly>
+                  <label>Create</label>
+                </div>
+              </div>
+              
+              <div class="permission-item" (click)="togglePermission('group', 'update')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedGroup()?.permissions?.update" readonly>
+                  <label>Update</label>
+                </div>
+              </div>
+              
+              <div class="permission-item" (click)="togglePermission('group', 'delete')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedGroup()?.permissions?.delete" readonly>
+                  <label>Delete</label>
+                </div>
+              </div>
+              
+              <div class="permission-item" (click)="togglePermission('group', 'export')">
+                <div class="permission-checkbox">
+                  <input type="checkbox" [checked]="selectedGroup()?.permissions?.export" readonly>
+                  <label>Export</label>
+                </div>
+              </div>
+              
+              @if (selectedGroup()?.permissions?.approve !== undefined) {
+                <div class="permission-item" (click)="togglePermission('group', 'approve')">
+                  <div class="permission-checkbox">
+                    <input type="checkbox" [checked]="selectedGroup()?.permissions?.approve" readonly>
+                    <label>Approve</label>
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <!-- View Mode - Show granted permissions -->
+            <div class="permissions-display view-mode">
+              @if (selectedGroup()?.hasAccess) {
+                <div class="granted-permissions">
+                  <h4>Granted Permissions:</h4>
+                  <div class="permission-badges">
+                    @if (selectedGroup()?.permissions?.view) {
+                      <div class="permission-card view">
+                        <i class="fas fa-eye"></i>
+                        <span>View</span>
+                        <small>Can view records and data</small>
+                      </div>
+                    }
+                    @if (selectedGroup()?.permissions?.create) {
+                      <div class="permission-card create">
+                        <i class="fas fa-plus"></i>
+                        <span>Create</span>
+                        <small>Can create new records</small>
+                      </div>
+                    }
+                    @if (selectedGroup()?.permissions?.update) {
+                      <div class="permission-card update">
+                        <i class="fas fa-edit"></i>
+                        <span>Update</span>
+                        <small>Can modify existing records</small>
+                      </div>
+                    }
+                    @if (selectedGroup()?.permissions?.delete) {
+                      <div class="permission-card delete">
+                        <i class="fas fa-trash"></i>
+                        <span>Delete</span>
+                        <small>Can remove records</small>
+                      </div>
+                    }
+                    @if (selectedGroup()?.permissions?.export) {
+                      <div class="permission-card export">
+                        <i class="fas fa-download"></i>
+                        <span>Export</span>
+                        <small>Can export data</small>
+                      </div>
+                    }
+                    @if (selectedGroup()?.permissions?.approve) {
+                      <div class="permission-card approve">
+                        <i class="fas fa-check"></i>
+                        <span>Approve</span>
+                        <small>Can approve requests</small>
+                      </div>
+                    }
+                  </div>
+                </div>
+              } @else {
+                <div class="no-permissions">
+                  <i class="fas fa-lock"></i>
+                  <h4>No Access</h4>
+                  <p>This user has no permissions for this module.</p>
+                </div>
+              }
+            </div>
+          }
+        } @else {
+          <!-- No module selected or module has sub-modules but none selected -->
+          <div class="no-selection">
+            <i class="fas fa-hand-pointer"></i>
+            <h3>Select a Module</h3>
+            @if (selectedGroup()?.subGroups && selectedGroup()?.subGroups!.length > 0) {
+              <p>Please select a sub-module to view or edit permissions.</p>
+            } @else {
+              <p>Please select a module from the left panel to view or edit permissions.</p>
+            }
+          </div>
+        }
+      </div>
     </div>
-  </main>
+  }
 </div>

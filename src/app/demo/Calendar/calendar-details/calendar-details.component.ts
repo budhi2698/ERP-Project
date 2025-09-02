@@ -489,121 +489,75 @@ export class CalendarDetailsComponent implements OnInit {
       return;
     }
 
-    const event = events[0];
-    if (!event || !event.date) {
-      this.showEventModal = false;
-      return;
-    }
-
     // Close the modal immediately to prevent any race conditions
     this.showEventModal = false;
 
     try {
-      const date = new Date(event.date);
-      if (isNaN(date.getTime())) {
-        throw new Error('Invalid date');
-      }
+      // Build the payload only for NEW selections (skip existing holidays)
+      const holidaysToCreate = events
+        .filter(ev => !ev?.isExisting)
+        .map((ev) => {
+          if (!ev || !ev.date) return null;
+          const date = new Date(ev.date);
+          if (isNaN(date.getTime())) return null;
 
-      const monthIndex = date.getMonth();
-      const day = date.getDate();
-      const dateKey = this.getDateKey(monthIndex, day);
+          // Normalize leave type to API expected casing
+          const isHalf = (ev.leaveDayType || '').toLowerCase().includes('half') || ev.type === 'half';
 
-      // Create the holiday data object with proper type casting
-      const holidayData = {
-        organizationName: this.getSelectedOrgName(),
-        branchName: this.selectedBranchName,
-        year: this.selectedYear,
-        holidayDate: date.toISOString().split('T')[0],
-        holidayName: event.holidayName || 'Holiday',
-        holidayType: event.holidayType || 'Public',
-        leaveDayType: (event.leaveDayType === 'half day' ? 'Half Day' : 'Full Day'),
-        isOptional: event.isOptional || false,
-        branchId: this.selectedBranchId
-      } as Holiday;
+          return {
+            organizationName: this.getSelectedOrgName(),
+            branchName: this.selectedBranchName,
+            year: this.selectedYear,
+            holidayDate: date.toISOString().split('T')[0],
+            holidayName: ev.holidayName || 'Holiday',
+            holidayType: ev.holidayType || 'Public',
+            leaveDayType: isHalf ? 'Half Day' : 'Full Day',
+            isOptional: ev.isOptional || false,
+            branchId: this.selectedBranchId
+          } as any;
+        })
+        .filter(Boolean) as any[];
 
-      // Show loading state
-      let loadingSwal: any;
-      try {
-        loadingSwal = await Swal.fire({
-          title: 'Saving...',
-          text: 'Please wait',
-          allowOutsideClick: false,
-          didOpen: () => {
-            Swal.showLoading();
-          }
-        });
-
-        let response: any;
-
-        if (event.calendarId) {
-          // Update existing holiday
-          response = await this.calendarDataService.updateHoliday(event.calendarId, holidayData).toPromise();
-
-          // Update the local state by refreshing from the server
-          await this.fetchMarkedDates();
-
-          // Clear the modified holidays for this date
-          if (this.modifiedHolidays[dateKey]) {
-            const { [dateKey]: _, ...newModifiedHolidays } = this.modifiedHolidays;
-            this.modifiedHolidays = newModifiedHolidays;
-          }
-
-          // Force update the UI
-          this.updateMarkedDays();
-          this.cdr.detectChanges();
-
-          // Close loading dialog and show success message
-          Swal.close();
-          await Swal.fire({
-            title: 'Success!',
-            text: 'Holiday updated successfully!',
-            icon: 'success',
-            confirmButtonText: 'OK'
-          });
-        } else {
-          // Create new holiday
-          response = await this.calendarDataService.insertLeaveCalendar([holidayData]).toPromise();
-
-          // Clear the modified holidays for this date
-          if (this.modifiedHolidays[dateKey]) {
-            const { [dateKey]: _, ...newModifiedHolidays } = this.modifiedHolidays;
-            this.modifiedHolidays = newModifiedHolidays;
-          }
-
-          // Refresh all data for new holiday
-          await this.fetchMarkedDates();
-
-          // Close loading dialog and show success message
-          Swal.close();
-          await Swal.fire({
-            title: 'Success!',
-            text: 'Holiday created successfully!',
-            icon: 'success',
-            confirmButtonText: 'OK'
-          });
-        }
-
-        // Force change detection
+      if (holidaysToCreate.length === 0) {
+        // Nothing new to create; just refresh and exit
+        await this.fetchMarkedDates();
         this.cdr.detectChanges();
-
-      } catch (error) {
-        // Close any open dialogs
-        Swal.close();
-
-        console.error('Error saving holiday:', error);
-        await Swal.fire({
-          title: 'Error',
-          text: 'Failed to save holiday. Please try again.',
-          icon: 'error',
-          confirmButtonText: 'OK'
-        });
+        return;
       }
 
+      // Show loading
+      await Swal.fire({
+        title: 'Saving...',
+        text: 'Please wait',
+        allowOutsideClick: false,
+        didOpen: () => {
+          Swal.showLoading();
+        }
+      });
+
+      // Create all holidays in a single request
+      await this.calendarDataService.insertLeaveCalendar(holidaysToCreate as any).toPromise();
+
+      // Refresh calendar from server to reflect all changes
+      await this.fetchMarkedDates();
+
+      // Close loading and show success
+      Swal.close();
+      await Swal.fire({
+        title: 'Success!',
+        text: `${holidaysToCreate.length} holiday(s) created successfully!`,
+        icon: 'success',
+        confirmButtonText: 'OK'
+      });
+
+      // Ensure UI updates
+      this.cdr.detectChanges();
     } catch (error) {
+      Swal.close();
       console.error('Error in onModalSave:', error);
       await Swal.fire({
         title: 'Error',
-        text: 'An unexpected error occurred. Please try again.',
+        text: 'Failed to save holidays. Please try again.',
         icon: 'error',
         confirmButtonText: 'OK'
       });

@@ -376,6 +376,15 @@
 }
 
 /* Modal Styles */
+.modal-dialog {
+  margin: auto !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  min-height: calc(100% - 1rem) !important;
+}
+
 .modal-header {
   border-bottom: 1px solid #e9ecef;
   

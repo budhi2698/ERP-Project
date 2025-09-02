@@ -29,8 +29,10 @@ export interface Branch {
 
 export interface Department {
   dept_id: string;
-  organization: Organization;
-  branch: Branch;
+  organization?: Organization;
+  branch?: Branch;
+  org_name?: string;
+  branch_name?: string;
   dept_name: string;
   dept_code: string | null;
   parent_department: Department | null;
@@ -41,6 +43,7 @@ export interface Department {
   reporting_structure: string | null;
   created_date: string;
   modified_date: string | null;
+  status?: boolean; // Add status property
 }
 
 export interface DepartmentListResponse {
@@ -78,6 +81,10 @@ export class DepartmentService {
   // Organization related methods
   getOrganizations(): Observable<any[]> {
     return this.http.get<any[]>(`${environment.apiUrl}/api/v1/organizations`);
+  }
+
+  getOrganizationById(orgId: string): Observable<any> {
+    return this.http.get<any>(`${environment.apiUrl}/api/v1/organizations/${orgId}`);
   }
 
   // Branch related methods

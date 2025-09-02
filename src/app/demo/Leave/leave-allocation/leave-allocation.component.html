@@ -48,13 +48,7 @@
     </div>
   </div>
 
-  <!-- Loading State -->
-  <div *ngIf="loading" class="text-center py-4">
-    <div class="spinner-border text-primary" role="status">
-      <span class="visually-hidden">Loading...</span>
-    </div>
-    <p class="mt-2">Loading employee data...</p>
-  </div>
+  <!-- Loading State removed per requirement: always show table, even while loading -->
 
   <!-- Error State -->
   <div *ngIf="error && !loading" class="alert alert-danger" role="alert">
@@ -64,87 +58,18 @@
     </button>
   </div>
 
-  <!-- Employee Table -->
-  <div class="table-responsive" *ngIf="!loading && !error">
-    <table class="employee-table">
-      <thead>
-        <tr>
-          <th>Employee Code</th>
-          <th>Full Name</th>
-          <th>Status</th>
-          <th>Organization</th>
-          <th>Department</th>
-          <th>Branch</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let employee of paginatedEmployees">
-          <td>{{ employee.empCode }}</td>
-          <td>{{ getFullName(employee) }}</td>
-          <td>
-            <span class="badge" [ngClass]="{
-              'bg-success': employee.employmentStatus === 'Approved',
-              'bg-secondary': employee.employmentStatus !== 'pending' && employee.employmentStatus !== 'Approved',
-              'bg-danger': employee.employmentStatus === 'Rejected',
-            }">
-              {{ employee.employmentStatus || 'N/A' }}
-            </span>
-          </td>
-          <td>{{ employee.organizationName || 'N/A' }}</td>
-          <td>{{ employee.branchName || 'N/A' }}</td>
-          <td>{{ employee.departmentName || 'N/A' }}</td>
-          <td>
-            <button class="btn btn-sm btn-outline-primary" (click)="viewEmployeeDetails(employee)">
-              <i class="bi bi-eye"></i>
-            </button>
-          </td>
-        </tr>
-        <tr *ngIf="filteredEmployees.length === 0">
-          <td colspan="7" class="text-center py-3">
-            No employees found matching your search criteria.
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-
-  <!-- Pagination -->
-  <div class="pagination-wrapper" *ngIf="filteredEmployees.length > itemsPerPage && !loading">
-    <div class="simple-pagination">
-      <button 
-        class="page-btn" 
-        [disabled]="currentPage === 1" 
-        (click)="changePage(currentPage - 1)"
-      >
-        &laquo;
-      </button>
-      
-      <ng-container *ngFor="let page of getPages()">
-        <button 
-          *ngIf="page !== -1" 
-          class="page-btn" 
-          [class.active]="currentPage === page"
-          (click)="changePage(page)"
-        >
-          {{ page }}
-        </button>
-        <span *ngIf="page === -1" class="ellipsis">...</span>
-      </ng-container>
-      
-      <button 
-        class="page-btn" 
-        [disabled]="currentPage === totalPages" 
-        (click)="changePage(currentPage + 1)"
-      >
-        &raquo;
-      </button>
-      
-      <div class="pagination-info">
-        Showing {{ (currentPage - 1) * itemsPerPage + 1 }} - 
-        {{ currentPage * itemsPerPage > filteredEmployees.length ? filteredEmployees.length : currentPage * itemsPerPage }} 
-        of {{ filteredEmployees.length }} employees
-      </div>
-    </div>
+  <!-- Employee Table: always show unless there's an error -->
+  <div class="ag-grid-container" *ngIf="!error">
+    <ag-grid-angular
+      #agGrid
+      [columnDefs]="columnDefs"
+      [rowData]="rowData"
+      [defaultColDef]="defaultColDef"
+      [gridOptions]="gridOptions"
+      (gridReady)="onGridReady($event)"
+      class="ag-theme-alpine"
+      style="width: 100%; height: 500px;"
+    >
+    </ag-grid-angular>
   </div>
 </div>

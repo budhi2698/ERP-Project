@@ -10,6 +10,8 @@ import { Subject, of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from 'src/app/core/services/auth.service';
 import Swal from 'sweetalert2';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
 
 interface TrainingProgram {
   programId: string;
@@ -87,7 +89,8 @@ interface TrainingNominationWithProgram extends TrainingNomination {
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
-    NgbModule
+    NgbModule,
+    AgGridModule
   ],
   templateUrl: './emp-nominations.component.html',
   styleUrls: ['./emp-nominations.component.scss']
@@ -99,6 +102,8 @@ export class EmpNominationsComponent implements OnInit {
   employees: Employee[] = [];
   filteredEmployees: Employee[] = [];
   loadingEmployees = false;
+  // Holds all nominations for the training being viewed
+  currentTrainingNominations: TrainingNominationWithProgram[] = [];
   
   // Pagination
   currentPage = 1;
@@ -110,6 +115,145 @@ export class EmpNominationsComponent implements OnInit {
   filteredNominations: TrainingNominationWithProgram[] = [];
   currentNomination: TrainingNominationWithProgram | null = null;
   searchQuery = '';
+  
+  // AG Grid Properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  rowData: TrainingNominationWithProgram[] = [];
+  
+  columnDefs: ColDef[] = [
+    {
+      headerName: 'Training Name',
+      field: 'programName',
+      sortable: true,
+      filter: true,
+      flex: 2,
+      minWidth: 200,
+      cellRenderer: (params: any) => {
+        const programCode = params.data.programCode ? `<div class="text-muted small">${params.data.programCode}</div>` : '';
+        return `<div>${params.value || 'N/A'}</div>${programCode}`;
+      }
+    },
+    {
+      headerName: 'Employee Name',
+      field: 'employeeName',
+      sortable: true,
+      filter: true,
+      flex: 1.5,
+      minWidth: 150
+    },
+    {
+      headerName: 'Nominated Date',
+      field: 'createdDate',
+      sortable: true,
+      filter: true,
+      valueFormatter: (params) => params.value ? new Date(params.value).toLocaleDateString() : 'N/A',
+      flex: 1.2,
+      minWidth: 120
+    },
+    {
+      headerName: 'Status',
+      field: 'status',
+      sortable: true,
+      filter: true,
+      cellRenderer: (params: any) => {
+        const status = params.value;
+        const badgeClass = this.getStatusBadgeClass(status);
+        const displayText = params.data.isApprovedGroupRow ? `Approved (${this.countApprovedInTraining(params.data)})` : (status || 'N/A');
+        return `<span class="badge ${badgeClass}">${displayText}</span>`;
+      },
+      width: 130
+    },
+    {
+      headerName: 'Training Period',
+      field: 'startDate',
+      sortable: true,
+      filter: true,
+      valueGetter: (params) => {
+        const startDate = params.data.startDate ? new Date(params.data.startDate).toLocaleDateString() : 'N/A';
+        const endDate = params.data.endDate ? new Date(params.data.endDate).toLocaleDateString() : 'N/A';
+        return `${startDate} - ${endDate}`;
+      },
+      flex: 1.5,
+      minWidth: 180
+    },
+    {
+      headerName: 'Location',
+      field: 'location',
+      sortable: true,
+      filter: true,
+      flex: 1,
+      minWidth: 120
+    },
+    {
+      headerName: 'Trainer',
+      field: 'trainerName',
+      sortable: true,
+      filter: true,
+      flex: 1,
+      minWidth: 120
+    },
+    {
+      headerName: 'Actions',
+      field: 'actions',
+      sortable: false,
+      filter: false,
+      width: 120,
+      pinned: 'right',
+      cellRenderer: (params: any) => {
+        const isApprovedGroupRow = params.data.isApprovedGroupRow;
+        const canEdit = this.canEdit();
+        const canDelete = this.canDelete();
+        
+        let buttons = `
+          <div class="action-buttons">
+            <button class="view-btn" data-action="view" data-id="${params.data.id}" title="View">
+              <i class="bi bi-eye"></i>
+            </button>
+        `;
+        
+        if (canEdit && !isApprovedGroupRow) {
+          buttons += `
+            <button class="edit-btn" data-action="edit" data-id="${params.data.id}" title="Edit">
+              <i class="bi bi-pencil"></i>
+            </button>
+          `;
+        }
+        
+        if (canDelete && !isApprovedGroupRow) {
+          buttons += `
+            <button class="delete-btn" data-action="delete" data-id="${params.data.id}" title="Delete">
+              <i class="bi bi-trash"></i>
+            </button>
+          `;
+        }
+        
+        buttons += `</div>`;
+        return buttons;
+      }
+    }
+  ];
+  
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+  
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event),
+    overlayNoRowsTemplate: 
+      `<div class="text-center py-5">
+        <h4 class="mt-3 text-muted">No Data Available</h4>
+      </div>`
+  };
   
   // Date range for filtering
   dateRange: [Date | null, Date | null] = [null, null];
@@ -143,6 +287,66 @@ export class EmpNominationsComponent implements OnInit {
 
   ) {
     this.initializeForm();
+  }
+
+  // Ensure only one row per training (per category + training name)
+  private getUniqueNominationsByTraining(list: TrainingNominationWithProgram[]): TrainingNominationWithProgram[] {
+    const seen = new Set<string>();
+    const unique: TrainingNominationWithProgram[] = [];
+    for (const n of list) {
+      const categoryId = n.program?.categoryId || '';
+      const name = (n.programName || n.program?.programName || '').trim().toLowerCase();
+      const key = `${categoryId}|${name}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(n);
+      }
+    }
+    return unique;
+  }
+
+  // Key builder for grouping nominations by training
+  private getTrainingKey(n: TrainingNominationWithProgram): string {
+    // Use programId as the canonical grouping key to avoid collisions
+    // when multiple programs share the same name within a category.
+    // This prevents phantom counts like "Approved (4)" from other similarly named programs.
+    return (n.programId || n.program?.programId || '').toString();
+  }
+
+  // Build display rows:
+  // - Include every non-approved nomination as its own row (Pending/Rejected separate rows)
+  // - Include ONE Approved row per training (represents all approved nominations for that training)
+  private getDisplayRows(list: TrainingNominationWithProgram[]): TrainingNominationWithProgram[] {
+    const groups = new Map<string, TrainingNominationWithProgram[]>();
+    for (const n of list) {
+      const key = this.getTrainingKey(n);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(n);
+    }
+    const rows: TrainingNominationWithProgram[] = [];
+    for (const [, items] of groups) {
+      const approved = items.filter(i => (i.status || '').toLowerCase() === 'approved');
+      const nonApproved = items.filter(i => (i.status || '').toLowerCase() !== 'approved');
+      // Add each non-approved as its own row
+      rows.push(...nonApproved);
+      // Add one approved representative row if any
+      if (approved.length > 0) {
+        const rep = { ...approved[0] } as any;
+        rep.isApprovedGroupRow = true;
+        rows.push(rep as TrainingNominationWithProgram);
+      }
+    }
+    return rows;
+  }
+
+  // Count approved nominations for the same training as the given nomination
+  countApprovedInTraining(nomination: TrainingNominationWithProgram): number {
+    const programId = (nomination.programId || nomination.program?.programId || '').toString();
+    if (!programId) return 0;
+    return this.nominations.filter(n => {
+      const nProgramId = (n.programId || n.program?.programId || '').toString();
+      return nProgramId === programId && (n.status || '').toLowerCase() === 'approved';
+    }).length;
   }
 
   // Define status options as a constant for reusability
@@ -197,7 +401,6 @@ export class EmpNominationsComponent implements OnInit {
   
   ngOnInit(): void {
     this.initializeForm();
-    this.loadNominations();
     this.loadPrograms();
     this.setupEmployeeSearch();
     this.loadEmployees();
@@ -216,6 +419,31 @@ export class EmpNominationsComponent implements OnInit {
         this.showEmployeeDropdown = true;
       }
     });
+  }
+
+  onGridReady(params: GridReadyEvent) {
+    this.gridApi = params.api;
+  }
+  
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      const nominationId = actionButton.getAttribute('data-id');
+      const nomination = this.nominations.find(n => n.id === nominationId);
+  
+      if (nomination) {
+        if (action === 'view') {
+          this.openViewModal(nomination);
+        } else if (action === 'edit') {
+          this.openEditModal(nomination);
+        } else if (action === 'delete') {
+          this.confirmDelete(nomination.id);
+        }
+      }
+    }
   }
 
   ngOnDestroy(): void {
@@ -274,7 +502,15 @@ export class EmpNominationsComponent implements OnInit {
     .subscribe({
       next: (programs) => {
         // Programs loaded successfully
-        this.programs = programs;
+        // Deduplicate programs so the same training name appears only once per category
+        // Key: categoryId + programName (case-insensitive, trimmed)
+        const seen = new Set<string>();
+        this.programs = (programs || []).filter(p => {
+          const key = `${(p.categoryId || '').toLowerCase()}|${(p.programName || '').trim().toLowerCase()}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
         this.loadNominations();
       },
       error: (error) => {
@@ -303,7 +539,7 @@ export class EmpNominationsComponent implements OnInit {
     // If there are no programs, set empty nominations and return
     if (programIds.length === 0) {
       this.nominations = [];
-      this.filteredNominations = [];
+      this.rowData = []; // Clear AG Grid rowData
       this.isLoading = false;
       return;
     }
@@ -336,14 +572,19 @@ export class EmpNominationsComponent implements OnInit {
           
           if (!program || !Array.isArray(nominations)) return;
           
-          // Map nominations with program details
+          // Map nominations with program details and normalize critical fields
           const nominationsWithProgram = nominations.map(nomination => {
             // If we already have the employee name, use it
-            const employeeName = nomination.employeeName || '';
-            
+            const employeeName = (nomination as any).employeeName || '';
+            const normalizedProgramId = (nomination as any).programId || program.programId;
+            const normalizedId = (nomination as any).id || (nomination as any).nominationId;
+
             return {
               ...nomination,
-              employeeId: nomination.employeeId || nomination.empId, // Handle different ID field names
+              // Ensure canonical identifiers are present
+              id: normalizedId,
+              programId: normalizedProgramId,
+              employeeId: (nomination as any).employeeId || (nomination as any).empId, // Handle different ID field names
               employeeName: employeeName,
               programName: program.programName,
               programCode: program.programCode,
@@ -352,15 +593,19 @@ export class EmpNominationsComponent implements OnInit {
               location: program.venue || program.location,
               trainerName: program.heldBy || program.trainerName,
               program: program
-            };
+            } as TrainingNominationWithProgram;
           });
           
           this.nominations = [...this.nominations, ...nominationsWithProgram];
         });
         
-        // Update filtered nominations and pagination
-        this.filteredNominations = [...this.nominations];
-        this.updateTotalPages();
+        // First, enrich from cached employees to avoid unknown names
+        this.updateNominationEmployeeNamesFromCache();
+        // Build display rows: non-approved individually + one approved group row per training
+        this.rowData = this.getDisplayRows(this.nominations); // Set rowData for AG Grid
+        // This is no longer needed as AG Grid handles pagination and filtering
+        // this.filteredNominations = this.getDisplayRows(this.nominations);
+        // this.updateTotalPages();
         this.isLoading = false;
         
         // Fetch employee names for all nominations
@@ -381,6 +626,19 @@ export class EmpNominationsComponent implements OnInit {
     this.nominations.forEach(nomination => {
       if (nomination.employeeId && !nomination.employeeName) {
         this.fetchAndUpdateEmployeeName(nomination);
+      }
+    });
+  }
+
+  // Use cached employees list to fill missing names without extra API calls
+  private updateNominationEmployeeNamesFromCache(target?: TrainingNominationWithProgram[]): void {
+    const list = target ?? this.nominations;
+    if (!Array.isArray(list) || this.employees.length === 0) return;
+    const byId = new Map(this.employees.map(e => [e.employeeId, e.fullName]));
+    list.forEach(n => {
+      if (!n.employeeName && n.employeeId) {
+        const fullName = byId.get(n.employeeId);
+        if (fullName) n.employeeName = fullName;
       }
     });
   }
@@ -411,6 +669,8 @@ export class EmpNominationsComponent implements OnInit {
         const updatedNomination = this.nominations.find(n => n.id === nomination.id);
         if (updatedNomination) {
           updatedNomination.employeeName = fullName;
+          // this.gridApi.applyTransaction({ update: [updatedNomination] }); // Update row in AG Grid
+          this.rowData = [...this.rowData]; // Trigger AG Grid change detection
         }
       }
     });
@@ -492,6 +752,9 @@ export class EmpNominationsComponent implements OnInit {
         
         // Initialize filtered employees with all employees
         this.filteredEmployees = [...this.employees];
+
+        // Backfill any missing employee names in nominations from cache
+        this.updateNominationEmployeeNamesFromCache();
       },
       error: (error) => {
         console.error('Error loading employees:', error);
@@ -520,22 +783,9 @@ export class EmpNominationsComponent implements OnInit {
   }
 
   applySearch(): void {
-    if (!this.searchQuery.trim()) {
-      this.filteredNominations = [...this.nominations];
-      this.updateTotalPages();
-      return;
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
     }
-
-    const query = this.searchQuery.toLowerCase().trim();
-    this.filteredNominations = this.nominations.filter(nomination => 
-      (nomination.programName?.toLowerCase().includes(query) ||
-      nomination.programCode?.toLowerCase().includes(query) ||
-      nomination.employeeName?.toLowerCase().includes(query) ||
-      nomination.status?.toLowerCase().includes(query) ||
-      nomination.location?.toLowerCase().includes(query)) ?? false
-    );
-    this.currentPage = 1;
-    this.updateTotalPages();
   }
 
   openAddModal(): void {
@@ -565,58 +815,154 @@ export class EmpNominationsComponent implements OnInit {
       location: nomination.location || '',
       trainerName: nomination.trainerName || ''
     });
+    // Ensure the employee name is visible in the search input
+    if (nomination.employeeName) {
+      this.employeeSearchControl.setValue(nomination.employeeName);
+      this.showEmployeeDropdown = false;
+    }
     this.modalRef = this.modalService.open(this.trainingModalRef, { size: 'lg' });
   }
 
   openViewModal(nomination: TrainingNominationWithProgram): void {
     this.currentNomination = nomination;
+    // Determine group for this training
+    const isApprovedGroup = (nomination as any).isApprovedGroupRow || (nomination.status || '').toLowerCase() === 'approved';
+    const categoryId = nomination.program?.categoryId || '';
+    const name = (nomination.programName || nomination.program?.programName || '').trim().toLowerCase();
+    const inSameTraining = (n: TrainingNominationWithProgram) => {
+      const nCategory = n.program?.categoryId || '';
+      const nName = (n.programName || n.program?.programName || '').trim().toLowerCase();
+      return nCategory === categoryId && nName === name;
+    };
+    if (isApprovedGroup) {
+      // Show all approved employees for this training
+      this.currentTrainingNominations = this.nominations.filter(n => inSameTraining(n) && (n.status || '').toLowerCase() === 'approved');
+    } else {
+      // Show only this employee (pending/rejected row)
+      this.currentTrainingNominations = [nomination];
+    }
+    // Ensure we try to fetch any missing employee names
+    this.updateNominationEmployeeNamesFromCache(this.currentTrainingNominations);
+    this.fetchEmployeeNamesForNominations();
     this.modalRef = this.modalService.open(this.viewTrainingModalRef, { size: 'lg' });
   }
 
   saveNomination(): void {
-    if (this.form.invalid) {
+    // On edit (status-only update), do not block on full form validation
+    if (!this.isEditMode && this.form.invalid) {
       return;
     }
 
     const formData = this.form.value;
     const apiUrl = environment.apiUrl;
-    
-    // Prepare the request body according to the API specification
-    const nominationData = {
-      empId: formData.employeeId,
-      programId: formData.programId,
-      justification: formData.justification || '',
-      status: formData.status || 'Pending'
+
+    // Creation flow (POST full payload)
+    if (!this.isEditMode) {
+      const nominationData = {
+        empId: formData.employeeId,
+        programId: formData.programId,
+        justification: formData.justification || '',
+        status: formData.status || 'Pending'
+      };
+      this.isLoading = true;
+      this.http.post(`${apiUrl}/api/v1/training/nominations`, nominationData)
+        .pipe(finalize(() => this.isLoading = false))
+        .subscribe({
+          next: () => {
+            Swal.fire({
+              title: 'Success!',
+              text: 'Training nomination created successfully.',
+              icon: 'success',
+              confirmButtonText: 'OK'
+            });
+            this.loadNominations();
+            this.modalRef.close();
+          },
+          error: (error) => {
+            console.error('Error creating training nomination:', error);
+            Swal.fire({
+              title: 'Error!',
+              text: 'An error occurred while saving the training nomination. Please try again.',
+              icon: 'error',
+              confirmButtonText: 'OK'
+            });
+          }
+        });
+      return;
+    }
+
+    // Edit flow (PATCH status). If nominationId is missing, fetch via employee endpoint
+    const desiredStatus: string = formData.status || 'Pending';
+    const tryPatch = (nominationId: string) => {
+      this.isLoading = true;
+      this.http.patch(
+        `${apiUrl}/api/v1/training/nominations/${nominationId}/status?status=${encodeURIComponent(desiredStatus)}`,
+        {}
+      ).pipe(finalize(() => this.isLoading = false))
+      .subscribe({
+        next: () => {
+          Swal.fire({
+            title: 'Success!',
+            text: `Nomination status updated to ${desiredStatus}.`,
+            icon: 'success',
+            confirmButtonText: 'OK'
+          });
+          this.loadNominations();
+          this.modalRef.close();
+        },
+        error: (error) => {
+          console.error('Error updating nomination status:', error);
+          Swal.fire({
+            title: 'Error!',
+            text: 'Failed to update nomination status. Please try again.',
+            icon: 'error',
+            confirmButtonText: 'OK'
+          });
+        }
+      });
     };
 
-    const request = this.isEditMode && this.currentNomination?.id
-      ? this.http.put(`${apiUrl}/api/v1/training/nominations/${this.currentNomination.id}`, nominationData)
-      : this.http.post(`${apiUrl}/api/v1/training/nominations`, nominationData);
+    // If we already have a nominationId, patch directly
+    if ((this.currentNomination as any)?.nominationId) {
+      tryPatch((this.currentNomination as any).nominationId as string);
+      return;
+    }
+
+    // Otherwise, fetch nominations by employee and locate the matching record
+    const empId = this.currentNomination?.employeeId || formData.employeeId;
+    const programId = this.currentNomination?.programId || formData.programId;
+    if (!empId) {
+      Swal.fire('Error', 'Employee ID is missing; cannot resolve nomination ID for update.', 'error');
+      return;
+    }
 
     this.isLoading = true;
-    request.pipe(
-      finalize(() => this.isLoading = false)
-    ).subscribe({
-      next: () => {
-        Swal.fire({
-          title: 'Success!',
-          text: `Training nomination ${this.isEditMode ? 'updated' : 'created'} successfully.`,
-          icon: 'success',
-          confirmButtonText: 'OK'
-        });
-        this.loadNominations();
-        this.modalRef.close();
-      },
-      error: (error) => {
-        console.error('Error saving training nomination:', error);
-        Swal.fire({
-          title: 'Error!',
-          text: 'An error occurred while saving the training nomination. Please try again.',
-          icon: 'error',
-          confirmButtonText: 'OK'
-        });
-      }
-    });
+    this.http.get<any[]>(`${apiUrl}/api/v1/training/nominations/employee/${empId}`)
+      .pipe(finalize(() => this.isLoading = false))
+      .subscribe({
+        next: (noms) => {
+          let match: any | null = null;
+          if (Array.isArray(noms)) {
+            // Prefer matching by programId if available, else by programCode/name
+            if (programId) {
+              match = noms.find(n => n.programId === programId) || null;
+            }
+            // Fallbacks only if additional info exists on items (programCode/name not guaranteed by API sample)
+          }
+          const nominationId = match?.nominationId || match?.id;
+          if (!nominationId) {
+            Swal.fire('Error', 'Could not find the nomination ID for this employee/training.', 'error');
+            return;
+          }
+          // Cache the id for future use
+          if (this.currentNomination) (this.currentNomination as any).nominationId = nominationId as any;
+          tryPatch(nominationId);
+        },
+        error: (error) => {
+          console.error('Error fetching nominations by employee:', error);
+          Swal.fire('Error', 'Failed to fetch nomination details for update.', 'error');
+        }
+      });
   }
 
   confirmDelete(id: string): void {
@@ -679,26 +1025,28 @@ export class EmpNominationsComponent implements OnInit {
     return date.toISOString().split('T')[0];
   }
 
-  updateTotalPages(): void {
-    this.totalPages = Math.ceil(this.filteredNominations.length / this.itemsPerPage) || 1;
-  }
-
-  get paginatedNominations(): TrainingNominationWithProgram[] {
-    const start = (this.currentPage - 1) * this.itemsPerPage;
-    return this.filteredNominations.slice(start, start + this.itemsPerPage);
-  }
-
+  // Removed pagination methods as AG Grid handles it
+  // updateTotalPages(): void {
+  //   this.totalPages = Math.ceil(this.filteredNominations.length / this.itemsPerPage) || 1;
+  // }
+  
+  // get paginatedNominations(): TrainingNominationWithProgram[] {
+  //   const start = (this.currentPage - 1) * this.itemsPerPage;
+  //   return this.filteredNominations.slice(start, start + this.itemsPerPage);
+  // }
+  
   formatDate(dateString: string | undefined): string {
     if (!dateString) return 'N/A';
     return new Date(dateString).toLocaleDateString();
   }
 
-  onPageChange(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  }
+  // Removed pagination methods as AG Grid handles it
+  // onPageChange(page: number): void {
+  //   if (page >= 1 && page <= this.totalPages) {
+  //     this.currentPage = page;
+  //     window.scrollTo({ top: 0, behavior: 'smooth' });
+  //   }
+  // }
 
   getStatusBadgeClass(status: string): string {
     switch (status) {

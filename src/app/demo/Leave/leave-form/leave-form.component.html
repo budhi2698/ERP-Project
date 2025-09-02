@@ -1,116 +1,323 @@
 <div class="leave-form-container">
+  <!-- Header Section with Gradient -->
   <div class="form-header">
-    <h2>Request Leave</h2>
+    <div class="header-content">
+      <div class="header-icon">
+        <mat-icon class="header-icon-svg">event_note</mat-icon>
+      </div>
+      <div class="header-text">
+        <h2>Request Leave</h2>
+        <p class="subtitle">Submit your leave application</p>
+      </div>
+    </div>
+    <button class="close-btn" type="button" (click)="navigateBack()" aria-label="Close">
+      <mat-icon>close</mat-icon>
+    </button>
   </div>
-
+  <!-- Error Alert with Enhanced Design -->
   <div *ngIf="errorMessage" class="alert alert-error">
-    {{ errorMessage }}
+    <mat-icon class="alert-icon">error_outline</mat-icon>
+    <div class="alert-content">
+      <strong>Error</strong>
+      <span>{{ errorMessage }}</span>
+    </div>
   </div>
 
+  <!-- Main Form -->
   <form [formGroup]="leaveForm" (ngSubmit)="onSubmit()" class="leave-form">
-    <div class="form-group">
-      <label for="cid">{{ isEmployee ? 'Your Employee ID' : 'Employee ID' }} *</label>
-      <input 
-        type="text" 
-        id="cid" 
-        formControlName="cid" 
-        [placeholder]="isEmployee ? 'Your employee CID' : 'Enter employee CID'"
-        [class.is-invalid]="leaveForm.get('cid')?.invalid && leaveForm.get('cid')?.touched"
-        [disabled]="isEmployee"
-      >
-      <div *ngIf="leaveForm.get('cid')?.invalid && leaveForm.get('cid')?.touched" class="error-message">
-        Employee ID is required
+    
+    <!-- Employee Information Card -->
+    <div class="form-card">
+      <div class="card-header">
+        <mat-icon class="card-icon">person</mat-icon>
+        <h3>Employee Information</h3>
       </div>
-    </div>
-
-    <div class="form-group">
-      <label for="leaveTypeId">Leave Type *</label>
-      <select 
-        id="leaveTypeId" 
-        formControlName="leaveTypeId"
-        (change)="onLeaveTypeChange($event)"
-        [class.is-invalid]="leaveForm.get('leaveTypeId')?.invalid && leaveForm.get('leaveTypeId')?.touched"
-      >
-        <option value="" disabled>Select leave type</option>
-        <option *ngFor="let type of leaveTypes" [value]="type.id">{{type.name}}</option>
-      </select>
-      <input type="hidden" formControlName="leaveName">
-      <div *ngIf="leaveForm.get('leaveTypeId')?.invalid && leaveForm.get('leaveTypeId')?.touched" class="error-message">
-        Please select a leave type
-      </div>
-    </div>
-
-    <div class="date-range">
+      
       <div class="form-group">
-        <label for="fromDate">From Date *</label>
-        <input 
-          type="date" 
-          id="fromDate" 
-          formControlName="fromDate"
-          [min]="today"
-          [class.is-invalid]="leaveForm.get('fromDate')?.invalid && leaveForm.get('fromDate')?.touched"
-        >
-        <div *ngIf="leaveForm.get('fromDate')?.invalid && leaveForm.get('fromDate')?.touched" class="error-message">
-          Please select a from date
+        <label for="cid" class="form-label">
+          <mat-icon class="label-icon">badge</mat-icon>
+          {{ isEmployee ? 'Your Employee ID' : 'Employee ID' }}
+          <span class="required">*</span>
+        </label>
+        <div class="input-container">
+          <input 
+            type="text" 
+            id="cid" 
+            formControlName="cid" 
+            [placeholder]="isEmployee ? 'Your employee CID' : 'Enter employee CID'"
+            [class.is-invalid]="leaveForm.get('cid')?.invalid && leaveForm.get('cid')?.touched"
+            class="form-input"
+          >
+          <mat-icon class="input-suffix-icon" *ngIf="!leaveForm.get('cid')?.invalid">check_circle</mat-icon>
         </div>
-      </div>
-
-      <div class="form-group">
-        <label for="toDate">To Date *</label>
-        <input 
-          type="date" 
-          id="toDate" 
-          formControlName="toDate"
-          [min]="leaveForm.get('fromDate')?.value || today"
-          [class.is-invalid]="leaveForm.get('toDate')?.invalid && leaveForm.get('toDate')?.touched"
-        >
-        <div *ngIf="leaveForm.get('toDate')?.invalid && leaveForm.get('toDate')?.touched" class="error-message">
-          Please select a to date
+        <div *ngIf="leaveForm.get('cid')?.invalid && leaveForm.get('cid')?.touched" class="error-message">
+          <mat-icon class="error-icon">error</mat-icon>
+          Employee ID is required
         </div>
       </div>
     </div>
 
-    <div class="form-group">
-      <label for="reason">Reason for Leave *</label>
-      <textarea 
-        id="reason" 
-        formControlName="reason" 
-        rows="3"
-        placeholder="Please provide a reason for your leave"
-        [class.is-invalid]="leaveForm.get('reason')?.invalid && leaveForm.get('reason')?.touched"
-      ></textarea>
-      <div *ngIf="leaveForm.get('reason')?.errors?.['required'] && leaveForm.get('reason')?.touched" class="error-message">
-        Please provide a reason for your leave
+    <!-- Leave Type Card -->
+    <div class="form-card">
+      <div class="card-header">
+        <mat-icon class="card-icon">category</mat-icon>
+        <h3>Leave Type</h3>
       </div>
-      <div *ngIf="leaveForm.get('reason')?.errors?.['minlength'] && leaveForm.get('reason')?.touched" class="error-message">
-        Reason should be at least 10 characters long
+      
+      <div class="form-group">
+        <label for="leaveTypeId" class="form-label">
+          <mat-icon class="label-icon">list_alt</mat-icon>
+          Leave Type
+          <span class="required">*</span>
+        </label>
+        <div class="input-container">
+          <select 
+            id="leaveTypeId" 
+            formControlName="leaveTypeId"
+            (change)="onLeaveTypeChange($event)"
+            [class.is-invalid]="leaveForm.get('leaveTypeId')?.invalid && leaveForm.get('leaveTypeId')?.touched"
+            class="form-select"
+          >
+            <option value="" disabled>Select leave type</option>
+            <option *ngFor="let type of leaveTypes" [value]="type.id">{{type.name}}</option>
+          </select>
+          <mat-icon class="select-arrow">expand_more</mat-icon>
+        </div>
+        <input type="hidden" formControlName="leaveName">
+        
+        
+        <div *ngIf="leaveForm.get('leaveTypeId')?.invalid && leaveForm.get('leaveTypeId')?.touched" class="error-message">
+          <mat-icon class="error-icon">error</mat-icon>
+          Please select a leave type
+        </div>
       </div>
     </div>
 
+    <!-- Date Selection Card -->
+    <div class="form-card">
+      <div class="card-header">
+        <mat-icon class="card-icon">date_range</mat-icon>
+        <h3>Leave Duration</h3>
+      </div>
+      
+      <div class="date-range">
+        <div class="form-group">
+          <mat-form-field appearance="outline" class="date-picker-field">
+            <mat-label>
+              <mat-icon class="label-icon">play_arrow</mat-icon>
+              From Date
+            </mat-label>
+            <input matInput [matDatepicker]="fromDatePicker" 
+                   formControlName="fromDate" 
+                   [min]="today"
+                   [matDatepickerFilter]="dateFilter"
+                   (dateChange)="onFromDateChange()"
+                   placeholder="Select start date">
+            <mat-datepicker-toggle matIconSuffix [for]="fromDatePicker">
+              <mat-icon matDatepickerToggleIcon>calendar_today</mat-icon>
+            </mat-datepicker-toggle>
+            <mat-datepicker #fromDatePicker [dateClass]="dateClass">
+              <mat-datepicker-actions>
+                <button mat-button matDatepickerCancel type="button">Cancel</button>
+                <button mat-raised-button color="primary" matDatepickerApply type="button">Apply</button>
+              </mat-datepicker-actions>
+            </mat-datepicker>
+            
+            <mat-hint *ngIf="leaveForm.get('fromDate')?.value" class="date-hint">
+              <span *ngIf="getHolidayTooltip(leaveForm.get('fromDate')?.value)" class="holiday-indicator">
+                <mat-icon class="holiday-icon">event_busy</mat-icon> 
+                {{ getHolidayTooltip(leaveForm.get('fromDate')?.value) }}
+              </span>
+              <span *ngIf="!getHolidayTooltip(leaveForm.get('fromDate')?.value)" class="working-day">
+                <mat-icon class="working-icon">check_circle</mat-icon> 
+                Working day
+              </span>
+            </mat-hint>
+          </mat-form-field>
+          
+          <div *ngIf="leaveForm.get('fromDate')?.touched && leaveForm.get('fromDate')?.invalid" class="error-message">
+            <mat-icon class="error-icon">error</mat-icon>
+            {{ getDateErrorMessage('fromDate') }}
+          </div>
+        </div>
 
-    <div class="form-group">
-      <label for="handoverDetails">Handover Details *</label>
-      <textarea 
-        id="handoverDetails" 
-        formControlName="handoverDetails" 
-        rows="2"
-        placeholder="Please provide handover details"
-        [class.is-invalid]="leaveForm.get('handoverDetails')?.invalid && leaveForm.get('handoverDetails')?.touched"
-      ></textarea>
-      <div *ngIf="leaveForm.get('handoverDetails')?.invalid && leaveForm.get('handoverDetails')?.touched" class="error-message">
-        Please provide handover details
+        <div class="date-separator">
+          <mat-icon>arrow_forward</mat-icon>
+        </div>
+
+        <div class="form-group">
+          <mat-form-field appearance="outline" class="date-picker-field">
+            <mat-label>
+              <mat-icon class="label-icon">stop</mat-icon>
+              To Date
+            </mat-label>
+            <input matInput [matDatepicker]="toDatePicker" 
+                   formControlName="toDate" 
+                   [min]="leaveForm.get('fromDate')?.value || today"
+                   [matDatepickerFilter]="dateFilter"
+                   placeholder="Select end date">
+            <mat-datepicker-toggle matIconSuffix [for]="toDatePicker">
+              <mat-icon matDatepickerToggleIcon>calendar_today</mat-icon>
+            </mat-datepicker-toggle>
+            <mat-datepicker #toDatePicker [dateClass]="dateClass">
+              <mat-datepicker-actions>
+                <button mat-button matDatepickerCancel type="button">Cancel</button>
+                <button mat-raised-button color="primary" matDatepickerApply type="button">Apply</button>
+              </mat-datepicker-actions>
+            </mat-datepicker>
+            
+            <mat-hint *ngIf="leaveForm.get('toDate')?.value" class="date-hint">
+              <span *ngIf="getHolidayTooltip(leaveForm.get('toDate')?.value)" class="holiday-indicator">
+                <mat-icon class="holiday-icon">event_busy</mat-icon> 
+                {{ getHolidayTooltip(leaveForm.get('toDate')?.value) }}
+              </span>
+              <span *ngIf="!getHolidayTooltip(leaveForm.get('toDate')?.value)" class="working-day">
+                <mat-icon class="working-icon">check_circle</mat-icon> 
+                Working day
+              </span>
+            </mat-hint>
+          </mat-form-field>
+          
+          <div *ngIf="leaveForm.get('toDate')?.touched && leaveForm.get('toDate')?.invalid" class="error-message">
+            <mat-icon class="error-icon">error</mat-icon>
+            {{ getDateErrorMessage('toDate') }}
+          </div>
+        </div>
+      </div>
+      
+      <!-- Moved Leave Days Display Here -->
+      <div class="form-group leave-days-display">
+        <label for="leaveDays" class="form-label">
+          <mat-icon class="label-icon">today</mat-icon>
+          Calculated Leave Days
+        </label>
+        <div class="leave-days-container">
+          <div class="leave-days-badge">
+            {{ calculateLeaveDays() }} 
+            <span class="days-text">{{ calculateLeaveDays() === 1 ? 'day' : 'days' }}</span>
+          </div>
+          <small class="help-text">Working days excluding weekends and holidays</small>
+        </div>
       </div>
     </div>
 
-    <div *ngIf="errorMessage" class="error-message">
-      {{ errorMessage }}
+    <!-- Reason Card -->
+    <div class="form-card">
+      <div class="card-header">
+        <mat-icon class="card-icon">description</mat-icon>
+        <h3>Leave Details</h3>
+      </div>
+      
+      <div class="form-group">
+        <label for="reason" class="form-label">
+          <mat-icon class="label-icon">edit_note</mat-icon>
+          Reason for Leave
+          <span class="required">*</span>
+        </label>
+        <div class="textarea-container">
+          <textarea 
+            id="reason" 
+            formControlName="reason" 
+            rows="4"
+            placeholder="Please provide a detailed reason for your leave request..."
+            [class.is-invalid]="leaveForm.get('reason')?.invalid && leaveForm.get('reason')?.touched"
+            class="form-textarea"
+            maxlength="500"
+          ></textarea>
+          <div class="character-count">
+            {{ leaveForm.get('reason')?.value?.length || 0 }}/500
+          </div>
+        </div>
+        <div *ngIf="leaveForm.get('reason')?.errors?.['required'] && leaveForm.get('reason')?.touched" class="error-message">
+          <mat-icon class="error-icon">error</mat-icon>
+          Please provide a reason for your leave
+        </div>
+        <div *ngIf="leaveForm.get('reason')?.errors?.['minlength'] && leaveForm.get('reason')?.touched" class="error-message">
+          <mat-icon class="error-icon">error</mat-icon>
+          Reason should be at least 10 characters long
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="handoverDetails" class="form-label">
+          <mat-icon class="label-icon">swap_horiz</mat-icon>
+          Handover Details
+          <span class="required">*</span>
+        </label>
+        <div class="textarea-container">
+          <textarea 
+            id="handoverDetails" 
+            formControlName="handoverDetails" 
+            rows="3"
+            placeholder="Please provide handover details including tasks to be handled during your absence..."
+            [class.is-invalid]="leaveForm.get('handoverDetails')?.invalid && leaveForm.get('handoverDetails')?.touched"
+            class="form-textarea"
+            maxlength="300"
+          ></textarea>
+          <div class="character-count">
+            {{ leaveForm.get('handoverDetails')?.value?.length || 0 }}/300
+          </div>
+        </div>
+        <div *ngIf="leaveForm.get('handoverDetails')?.invalid && leaveForm.get('handoverDetails')?.touched" class="error-message">
+          <mat-icon class="error-icon">error</mat-icon>
+          Please provide handover details
+        </div>
+      </div>
     </div>
 
+    <!-- Summary Card (appears when dates are selected) -->
+    <div class="form-card summary-card" *ngIf="calculateLeaveDays() > 0">
+      <div class="card-header">
+        <mat-icon class="card-icon">summarize</mat-icon>
+        <h3>Request Summary</h3>
+      </div>
+      
+      <div class="summary-content">
+        <div class="summary-item">
+          <mat-icon class="summary-icon">calendar_today</mat-icon>
+          <div class="summary-details">
+            <span class="summary-label">Duration</span>
+            <span class="summary-value">
+              {{ leaveForm.get('fromDate')?.value | date:'mediumDate' }} - 
+              {{ leaveForm.get('toDate')?.value | date:'mediumDate' }}
+            </span>
+          </div>
+        </div>
+        
+        <div class="summary-item">
+          <mat-icon class="summary-icon">event_available</mat-icon>
+          <div class="summary-details">
+            <span class="summary-label">Working Days</span>
+            <span class="summary-value highlight">{{ calculateLeaveDays() }} {{ calculateLeaveDays() === 1 ? 'day' : 'days' }}</span>
+          </div>
+        </div>
+        
+        <div class="summary-item" *ngIf="leaveForm.get('leaveTypeId')?.value">
+          <mat-icon class="summary-icon">category</mat-icon>
+          <div class="summary-details">
+            <span class="summary-label">Leave Type</span>
+            <span class="summary-value">{{ leaveForm.get('leaveName')?.value }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
     <div class="form-actions">
-      <button type="button" class="btn btn-secondary" (click)="navigateBack()">Cancel</button>
-      <button type="submit" class="btn btn-primary" [disabled]="isLoading">
-        <span *ngIf="!isLoading">Submit Request</span>
-        <span *ngIf="isLoading">Submitting...</span>
+      <button type="button" class="btn btn-secondary" (click)="navigateBack()" [disabled]="isLoading">
+        <mat-icon>arrow_back</mat-icon>
+        Cancel
+      </button>
+      
+      <button type="submit" class="btn btn-primary" [disabled]="isLoading || leaveForm.invalid">
+        <span *ngIf="!isLoading" class="btn-content">
+          <mat-icon>send</mat-icon>
+          Submit Request
+        </span>
+        <span *ngIf="isLoading" class="btn-content">
+          <mat-icon class="spinning">hourglass_empty</mat-icon>
+          Submitting...
+        </span>
       </button>
     </div>
   </form>
