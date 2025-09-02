@@ -1,0 +1,59 @@
+<!-- shared-filter.component.html -->
+<div class="filters-section">
+  <!-- Branch, Department, Date Filters -->
+  <div class="filters-container">
+    <div class="filter-group">
+      <label>Branch</label>
+      <select (change)="onBranchChange($event.target.value)" [value]="selectedBranchId">
+        <option value="">All Branches</option>
+        <option *ngFor="let branch of branches" [value]="branch.branchId">
+          {{ branch.branchName }}
+        </option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label>Department</label>
+      <select (change)="onDepartmentChange($event.target.value)" 
+              [disabled]="!selectedBranchId" [value]="selectedDepartmentId">
+        <option value="">All Departments</option>
+        <option *ngFor="let dept of filteredDepartments" [value]="dept.dept_id">
+          {{ dept.dept_name }}
+        </option>
+      </select>
+    </div>
+
+    <div class="filter-group">
+      <label>Year</label>
+      <select (change)="onYearChange($event.target.value)" [value]="selectedYear">
+        <option value="">Select Year</option>
+        <option *ngFor="let year of years" [value]="year">
+          {{ year }}
+        </option>
+      </select>
+    </div>
+    
+    <div class="filter-group">
+      <label>Month</label>
+      <select (change)="onMonthChange($event.target.value)" [value]="selectedMonth">
+        <option value="">Select Month</option>
+        <option *ngFor="let month of months" [value]="month.value">
+          {{ month.name }}
+        </option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Search and Filter Buttons -->
+  <div class="search-filter-container">
+    <div class="search-container">
+      <i class="search-icon bi bi-search"></i>
+      <input type="text" placeholder="Search employees or departments..." 
+            (input)="onSearch($event.target.value)" [value]="searchTerm">
+    </div>
+    <button class="filter-button" (click)="resetFilters()">
+      <i class="bi bi-arrow-repeat"></i>
+      Reset Filters
+    </button>
+  </div>
+</div>

@@ -1,366 +1,680 @@
-/* ================ BASE STYLES ================ */
-.payroll-dashboard {
-  font-family: 'Inter', sans-serif;
-  background-color: #f8fafc;
-  padding: 24px;
-  color: #1e293b;
-  min-height: 100vh;
-}
+// Variables
+$primary-color: #23a9d2; 
+$primary-light: #e8eaf6;
+$secondary-color: #f50057;
+$success-color: #4caf50;
+$warning-color: #ff9800;
+$danger-color: #f44336;
+$gray-100: #f8f9fa;
+$gray-200: #e9ecef;
+$gray-300: #dee2e6;
+$gray-400: #ced4da;
+$gray-500: #adb5bd;
+$gray-600: #6c757d;
+$gray-700: #495057;
+$gray-800: #343a40;
+$gray-900: #212529;
+$border-radius: 8px;
+$box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+$transition: all 0.3s ease;
 
-/* ================ HEADER SECTION ================ */
-.dashboard-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: white;
-  padding: 20px 24px;
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  margin-bottom: 20px;
-}
-
-.header-text h1 {
-  font-size: 24px;
-  font-weight: 600;
-  margin: 0 0 4px 0;
-  color: #1e293b;
-}
-
-.header-text p {
-  font-size: 14px;
-  color: #64748b;
-  margin: 0;
-}
-
-.export-button {
+// Mixins
+@mixin flex-center {
   display: flex;
   align-items: center;
+  justify-content: center;
+}
+
+@mixin button-base {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
-  background: #2563eb;
-  color: white;
-  border: none;
   padding: 10px 16px;
-  border-radius: 8px;
+  border: none;
+  border-radius: $border-radius;
   font-weight: 500;
   font-size: 14px;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: $transition;
+  white-space: nowrap;
+  
+  &:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(63, 81, 181, 0.2);
+  }
+  
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
 }
 
-.export-button:hover {
-  background: #1d4ed8;
+// Component Styles
+.payroll-dashboard {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: $gray-100;
+  padding: 24px;
+  color: $gray-900;
+  min-height: 100vh;
+}
+// Add these styles to your existing SCSS file
+
+// View Button Base Styles
+.view-btn {
+  @include button-base;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+  
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+}
+
+// View TDS Button
+.view-tds-btn {
+  background: linear-gradient(to right, #e0f2fe, #bae6fd);
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+  
+  &:hover:not(:disabled) {
+    background: linear-gradient(to right, #bae6fd, #7dd3fc);
+    color: #0c4a6e;
+    border-color: #7dd3fc;
+  }
+}
+
+// View Payslip Button
+.view-salary-btn {
+  background: linear-gradient(to right, #f0fdf4, #dcfce7);
+  color: #015b9d;
+  border: 1px solid #dcfce7;
+  
+  &:hover:not(:disabled) {
+    background: linear-gradient(to right, #dcfce7, #bbf7d0);
+    color: #02528c;
+    border-color: #bbf7d0;
+  }
+}
+
+// Action cell adjustments to accommodate the buttons
+.action-cell {
+  display: flex;
+  gap: 8px;
+  
+  @media (max-width: 1024px) {
+    flex-direction: column;
+    gap: 6px;
+  }
+  
+  @media (max-width: 768px) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    
+    .view-btn {
+      flex: 1;
+      min-width: 100px;
+    }
+  }
+  
+  @media (max-width: 480px) {
+    flex-direction: column;
+    
+    .view-btn {
+      width: 100%;
+    }
+  }
+}
+
+// Header Styles
+.dashboard-header {
+  background: white;
+  border-radius: $border-radius;
+  box-shadow: $box-shadow;
+  margin-bottom: 24px;
+  padding: 0;
+  
+  .header-content {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px 24px;
+    flex-wrap: wrap;
+    gap: 16px;
+    
+    @media (max-width: 768px) {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+  
+  .header-text {
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+      color: $gray-900;
+    }
+    
+    p {
+      font-size: 14px;
+      color: $gray-600;
+      margin: 0;
+    }
+  }
+  
+  .header-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    
+    @media (max-width: 576px) {
+      width: 100%;
+      
+      button {
+        flex: 1;
+        min-width: 120px;
+      }
+    }
+  }
 }
 
 .header-divider {
   border: none;
   height: 1px;
-  background: #e2e8f0;
-  margin: 0 0 20px 0;
+  background: linear-gradient(to right, transparent, $gray-300, transparent);
+  margin: 0 0 24px 0;
 }
 
-/* ================ MAIN CONTENT AREA ================ */
-.dashboard-content {
+// Button Styles
+.btn-primary {
+  @include button-base;
+  background: $primary-color;
+  color: white;
+  
+  &:hover:not(:disabled) {
+    background: darken($primary-color, 10%);
+    transform: translateY(-1px);
+  }
+}
+
+.btn-secondary {
+  @include button-base;
   background: white;
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  padding: 20px;
+  color: $primary-color;
+  border: 1px solid $primary-color;
+  
+  &:hover:not(:disabled) {
+    background: $primary-light;
+  }
 }
 
-/* ================ FILTERS SECTION ================ */
+.btn-outline {
+  @include button-base;
+  background: transparent;
+  color: $gray-700;
+  border: 1px solid $gray-400;
+  
+  &:hover:not(:disabled) {
+    background: $gray-100;
+  }
+}
+
+.btn-text {
+  @include button-base;
+  background: transparent;
+  color: $primary-color;
+  padding: 6px 12px;
+  
+  &:hover:not(:disabled) {
+    background: $primary-light;
+  }
+}
+
+.btn-icon {
+  @include button-base;
+  background: transparent;
+  color: $gray-600;
+  padding: 6px;
+  border-radius: 50%;
+  
+  &:hover:not(:disabled) {
+    background: $gray-200;
+    color: $primary-color;
+  }
+}
+
+// Filters Section
 .filters-section {
-  margin-bottom: 24px;
-}
-
-.filters-container {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.filter-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.filter-group label {
-  font-size: 13px;
-  color: #475569;
-  font-weight: 500;
-}
-
-.filter-group select {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 14px;
-  background-color: white;
-  cursor: pointer;
-  transition: all 0.2s;
-  appearance: none;
-  background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 14px;
-}
-
-.filter-group select:hover {
-  border-color: #cbd5e1;
-}
-
-.filter-group select:focus {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.search-filter-container {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  margin-top: 16px;
-}
-
-.search-container {
-  position: relative;
-  flex-grow: 1;
-  max-width: 400px;
-}
-
-.search-icon {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #94a3b8;
-  font-size: 14px;
-}
-
-.search-container input {
-  width: 100%;
-  padding: 10px 12px 10px 36px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 14px;
-  transition: all 0.2s;
-  background-color: white;
-}
-
-.search-container input:focus {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.filter-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
   background: white;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 14px;
-  color: #475569;
-  cursor: pointer;
-  transition: all 0.2s;
-  white-space: nowrap;
+  border-radius: $border-radius;
+  box-shadow: $box-shadow;
+  margin-bottom: 24px;
+  overflow: hidden;
+  
+  .filters-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 24px;
+    border-bottom: 1px solid $gray-200;
+    
+    h3 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      color: $gray-800;
+    }
+  }
+  
+  .filters-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 20px;
+    padding: 24px;
+    
+    @media (max-width: 768px) {
+      grid-template-columns: 1fr;
+    }
+  }
+  
+  .filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    
+    label {
+      font-size: 14px;
+      font-weight: 500;
+      color: $gray-700;
+    }
+    
+    select, input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid $gray-400;
+      border-radius: $border-radius;
+      font-size: 14px;
+      transition: $transition;
+      
+      &:focus {
+        outline: none;
+        border-color: $primary-color;
+        box-shadow: 0 0 0 3px rgba(63, 81, 181, 0.2);
+      }
+      
+      &:disabled {
+        background-color: $gray-100;
+        cursor: not-allowed;
+      }
+    }
+    
+    &.search-group {
+      grid-column: 1 / -1;
+      
+      @media (min-width: 992px) {
+        grid-column: span 2;
+      }
+    }
+  }
+  
+  .search-container {
+    position: relative;
+    
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: $gray-500;
+    }
+    
+    input {
+      padding-left: 40px;
+    }
+  }
 }
 
-.filter-button:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-}
-
-/* ================ TABLE SECTION ================ */
-.table-section {
+// Tabs Navigation
+.payroll-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid $gray-300;
+  padding-bottom: 0;
   overflow-x: auto;
+  
+  .tab-button {
+    @include button-base;
+    background: transparent;
+    color: $gray-600;
+    border-radius: $border-radius $border-radius 0 0;
+    padding: 12px 20px;
+    position: relative;
+    margin-bottom: -1px;
+    
+    &:hover:not(.active) {
+      background: $gray-100;
+      color: $gray-800;
+    }
+    
+    &.active {
+      background: white;
+      color: $primary-color;
+      border: 1px solid $gray-300;
+      border-bottom: 1px solid white;
+      
+      &::after {
+        content: '';
+        position: absolute;
+        bottom: -1px;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        background: $primary-color;
+      }
+    }
+  }
 }
 
-.table-wrapper {
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
+// Content Area
+.content-area {
+  background: white;
+  border-radius: $border-radius;
+  box-shadow: $box-shadow;
+  overflow: hidden;
+  
+  .tab-content, .master-content {
+    padding: 24px;
+  }
 }
 
-.payroll-table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 1000px;
+// Table Styles
+.payroll-table-container {
+  .table-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    
+    h3 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      color: $gray-800;
+    }
+  }
+  
+  .table-responsive {
+    overflow-x: auto;
+    width: 100%;
+  }
+  
+  .payroll-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 1800px;
+    
+    th {
+      background: $gray-100;
+      padding: 14px 12px;
+      text-align: left;
+      font-weight: 600;
+      color: $gray-700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid $gray-300;
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    
+    td {
+      padding: 12px;
+      font-size: 14px;
+      color: $gray-800;
+      border-bottom: 1px solid $gray-200;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    
+    tr:last-child td {
+      border-bottom: none;
+    }
+    
+    tr:hover {
+      background-color: $gray-100;
+    }
+    
+    // Currency columns alignment
+    td:nth-child(n+3):not(:last-child) {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+  }
+  
+  .action-cell {
+    display: flex;
+    gap: 8px;
+  }
 }
 
-.payroll-table th {
-  background: #f8fafc;
-  padding: 14px 16px;
-  text-align: left;
-  font-weight: 600;
-  color: #475569;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.payroll-table td {
-  padding: 14px 16px;
-  font-size: 14px;
-  color: #334155;
-  border-bottom: 1px solid #f1f5f9;
-  vertical-align: middle;
-}
-
-.payroll-table tr:last-child td {
-  border-bottom: none;
-}
-
-.payroll-table tr:hover {
-  background-color: #f8fafc;
-}
-
-/* Table Cell Specific Styles */
-.employee-id {
-  color: #64748b;
-  font-weight: 500;
-  width: 120px;
-}
-
-.employee-name-cell {
-  font-weight: 600;
-  color: #1e293b;
-}
-
-.salary {
-  font-weight: 600;
-  color: #1e293b;
-}
-
-.pay-month {
-  color: #64748b;
-}
-
-/* Status Badges */
+// Status Badges
 .status-badge {
   padding: 6px 12px;
   border-radius: 20px;
   font-size: 12px;
   font-weight: 600;
   display: inline-block;
-}
-
-.status-badge.paid {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.status-badge.unpaid {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-/* Action Buttons */
-.action-cell {
-  width: 220px;
-}
-
-.action-buttons {
-  display: flex;
-  gap: 8px;
-}
-
-.view-btn {
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  border: none;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.view-tds-btn {
-  background: #e0f2fe;
-  color: #0369a1;
-}
-
-.view-tds-btn:hover {
-  background: #bae6fd;
-}
-
-.view-salary-btn {
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.view-salary-btn:hover {
-  background: #dcfce7;
-}
-
-/* No Data Row */
-.no-data {
-  text-align: center;
-  color: #94a3b8;
-  font-style: italic;
-  padding: 24px 0;
-}
-
-/* ================ RESPONSIVE DESIGN ================ */
-@media (max-width: 1024px) {
-  .filters-container {
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  
+  &.processed {
+    background: #e8f5e9;
+    color: #2e7d32;
+  }
+  
+  &.pending {
+    background: #fff3e0;
+    color: #ef6c00;
   }
 }
 
+// Loading and Error States
+.loading, .error-message {
+  padding: 20px;
+  text-align: center;
+  background-color: $gray-100;
+  font-size: 14px;
+  color: $gray-600;
+  
+  i {
+    margin-right: 8px;
+  }
+}
+
+.error-message {
+  color: $danger-color;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+// No Data Row
+.no-data {
+  text-align: center;
+  color: $gray-500;
+  font-style: italic;
+  padding: 40px 0;
+  font-size: 14px;
+  
+  i {
+    margin-right: 8px;
+  }
+}
+
+// Popup Styles
+.popup-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+}
+
+.popup-container {
+  background-color: white;
+  border-radius: $border-radius;
+  width: 500px;
+  max-width: 90%;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+
+.popup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  background-color: $gray-100;
+  border-bottom: 1px solid $gray-300;
+  
+  h3 {
+    margin: 0;
+    font-size: 18px;
+    color: $gray-800;
+  }
+  
+  .popup-close {
+    background: none;
+    border: none;
+    font-size: 24px;
+    cursor: pointer;
+    color: $gray-600;
+    padding: 0;
+    width: 30px;
+    height: 30px;
+    @include flex-center;
+    
+    &:hover {
+      color: $gray-800;
+    }
+  }
+}
+
+.popup-content {
+  padding: 20px;
+  
+  p {
+    margin-top: 0;
+    margin-bottom: 16px;
+    color: $gray-700;
+  }
+  
+  .form-group {
+    margin-bottom: 0;
+    
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 500;
+      color: $gray-700;
+    }
+    
+    .form-control {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid $gray-400;
+      border-radius: $border-radius;
+      font-size: 14px;
+      transition: $transition;
+      
+      &:focus {
+        outline: none;
+        border-color: $primary-color;
+        box-shadow: 0 0 0 3px rgba(63, 81, 181, 0.2);
+      }
+      
+      &:disabled {
+        background-color: $gray-100;
+        opacity: 1;
+      }
+    }
+  }
+}
+
+.popup-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 20px;
+  background-color: $gray-100;
+  border-top: 1px solid $gray-300;
+}
+
+// Spinner animation
+.spinner {
+  animation: spin 1s linear infinite;
+  width: 16px;
+  height: 16px;
+  border: 2px solid transparent;
+  border-top: 2px solid white;
+  border-radius: 50%;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+// Responsive adjustments
 @media (max-width: 768px) {
   .payroll-dashboard {
     padding: 16px;
   }
   
-  .dashboard-header {
+  .filters-grid {
+    grid-template-columns: 1fr !important;
+  }
+  
+  .header-actions {
     flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
+    width: 100%;
+    
+    button {
+      width: 100%;
+    }
   }
   
-  .filters-container {
-    grid-template-columns: 1fr 1fr;
+  .payroll-tabs {
+    overflow-x: auto;
+    padding-bottom: 8px;
+    
+    .tab-button {
+      white-space: nowrap;
+    }
   }
   
-  .search-filter-container {
+  .action-cell {
     flex-direction: column;
-    align-items: stretch;
-  }
-  
-  .search-container {
-    max-width: 100%;
-  }
-  
-  .filter-button {
-    justify-content: center;
-  }
-}
-
-@media (max-width: 480px) {
-  .filters-container {
-    grid-template-columns: 1fr;
-  }
-  
-  .payroll-table th, 
-  .payroll-table td {
-    padding: 12px 8px;
-  }
-  
-  .action-buttons {
-    flex-direction: column;
-    gap: 8px;
-  }
-  
-  .view-btn {
-    justify-content: center;
+    gap: 6px;
   }
 }

@@ -74,8 +74,11 @@
             <div class="profile-image-placeholder" *ngIf="!profileImageUrl && !employee.profileImage">
               <i class="fa-solid fa-user"></i>
             </div>
-            <img *ngIf="profileImageUrl || employee.profileImage" [src]="profileImageUrl || employee.profileImage"
-              class="profile-image" alt="Profile Photo">
+            <img *ngIf="profileImageUrl || employee.profileImage" 
+     [src]="profileImageUrl || employee.profileImage"
+     class="profile-image" 
+     alt="Profile Photo"
+     (error)="onImageError($event)">
             <!-- Camera Icon for Upload -->
             <div class="camera-icon-overlay" *ngIf="canEditEmployee">
               <input type="file" id="profileUpload" accept="image/*" (change)="onFileSelected($event)"

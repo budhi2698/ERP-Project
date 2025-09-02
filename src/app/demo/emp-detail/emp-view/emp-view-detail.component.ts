@@ -183,39 +183,40 @@ export class EmployeeViewComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.checkPermissions();
-    this.loadPositions();
+  this.checkPermissions();
+  this.loadPositions();
 
-    // Get empId from route or current user
-    const empIdFromRoute = this.route.snapshot.paramMap.get('empId');
-    const userData: any = localStorage.getItem('currentUser');
-    const formattedData: any = JSON.parse(userData);
+  const empIdFromRoute = this.route.snapshot.paramMap.get('empId');
+  const userData: any = localStorage.getItem('currentUser');
+  const formattedData: any = JSON.parse(userData);
 
-    // Use route parameter if available, otherwise fall back to current user's empId
-    const empId = empIdFromRoute || formattedData?.empId;
+  const empId = empIdFromRoute || formattedData?.empId;
 
-    if (!empId) {
-      this.handleMissingIdError();
-      return;
-    }
-
-    this.initializeForm();
-
-    this.loadReferenceData()
-      .then(() => {
-        if (this.authService.isAdmin()) {
-          this.loadEmployeeDataForAdmin(empId);
-        } else {
-          this.loadEmployeeById(empId);
-        }
-      })
-      .catch(error => {
-        console.error('Error loading reference data:', error);
-        this.isLoading = false;
-        this.errorMessage = 'Failed to load required data';
-        this.employee = null;
-      });
+  if (!empId) {
+    this.handleMissingIdError();
+    return;
   }
+
+  this.initializeForm();
+
+  this.loadReferenceData()
+    .then(() => {
+      // Load profile image first
+      this.loadProfileImage(empId);
+      
+      if (this.authService.isAdmin()) {
+        this.loadEmployeeDataForAdmin(empId);
+      } else {
+        this.loadEmployeeById(empId);
+      }
+    })
+    .catch(error => {
+      console.error('Error loading reference data:', error);
+      this.isLoading = false;
+      this.errorMessage = 'Failed to load required data';
+      this.employee = null;
+    });
+}
 
   private handleMissingIdError(): void {
     this.isLoading = false;
@@ -528,7 +529,9 @@ export class EmployeeViewComponent implements OnInit {
       qualification: primaryQualification,
       additionalEducations: additionalEducations,
       contact: primaryContact,
-      profileImage: emp.profileImage
+        profileImage: emp.profileImage ? 
+      `${this.apiUrl}/${emp.empId}/viewProfileImage?t=${Date.now()}` : 
+      null
     };
 
     if (emp.gradeId && (!emp.gradeName || !emp.basicSalary)) {
@@ -620,6 +623,11 @@ export class EmployeeViewComponent implements OnInit {
   closeEditModal(): void {
     this.showEditModal = false;
     this.errorMessage = '';
+    this.selectedFile = null;
+    const fileInput = document.getElementById('profileUpload') as HTMLInputElement;
+  if (fileInput) {
+    fileInput.value = '';
+  }
   }
 
   private async loadGrades(): Promise<void> {
@@ -1073,45 +1081,132 @@ export class EmployeeViewComponent implements OnInit {
     return error.message || 'An unknown error occurred';
   }
 
-  onFileSelected(event: any): void {
-    const file = event.target.files[0];
-    if (file) {
-      if (!file.type.match(/image\/*/)) {
-        this.errorMessage = 'Only image files are allowed';
-        return;
-      }
-
-      if (file.size > 2 * 1024 * 1024) {
-        this.errorMessage = 'File size must be less than 2MB';
-        return;
-      }
-
-      this.selectedFile = file;
-      this.errorMessage = '';
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        this.profileImageUrl = this.sanitizer.bypassSecurityTrustUrl(e.target?.result as string) as string;
-      };
-      reader.readAsDataURL(file);
+onFileSelected(event: any): void {
+  const file = event.target.files[0];
+  if (file) {
+    // Validate file type
+    if (!file.type.match(/image\/(jpeg|jpg|png|gif)/)) {
+      this.errorMessage = 'Only JPEG, PNG, and GIF images are allowed';
+      return;
     }
-  }
 
-  uploadPhoto(): void {
-    if (!this.selectedFile || !this.employee) return;
+    // Validate file size (2MB max)
+    if (file.size > 2 * 1024 * 1024) {
+      this.errorMessage = 'File size must be less than 2MB';
+      return;
+    }
 
-    this.isUploading = true;
+    this.selectedFile = file;
+    this.errorMessage = '';
 
+    // Create preview
     const reader = new FileReader();
-    reader.onload = () => {
-      this.isUploading = false;
-      this.profileImageUrl = reader.result as string;
-      if (this.employee) {
-        this.employee.profileImage = this.profileImageUrl;
-      }
+    reader.onload = (e) => {
+      this.profileImageUrl = this.sanitizer.bypassSecurityTrustUrl(e.target?.result as string) as string;
     };
-    reader.readAsDataURL(this.selectedFile);
+    reader.readAsDataURL(file);
   }
+}
+// Add this method to your component class
+onImageError(event: any): void {
+  console.log('Image failed to load, using placeholder');
+  event.target.style.display = 'none';
+  // You could also set a placeholder image here
+  this.profileImageUrl = null;
+}
+uploadPhoto(): void {
+  if (!this.selectedFile || !this.employee) {
+    this.errorMessage = 'Please select a file first';
+    return;
+  }
+
+  if (!this.canEditEmployee) {
+    this.errorMessage = 'You do not have permission to upload photos';
+    return;
+  }
+
+  this.isUploading = true;
+  this.errorMessage = '';
+
+  const formData = new FormData();
+  // Use the exact field name expected by the backend
+  formData.append('file', this.selectedFile);
+  formData.append('empId', this.employee.empId);
+
+  const headers = new HttpHeaders({
+    'Authorization': `Bearer ${this.authService.getToken()}`
+    // Don't set Content-Type for FormData - let browser set it automatically
+  });
+
+  // Add observe: 'response' to get full response and handle 200 status
+  this.http.post(`${this.apiUrl}/${this.employee.empId}/upload-profile-image`, 
+    formData, 
+    { 
+      headers,
+      observe: 'response' // This will give us the full response
+    }
+  ).subscribe({
+    next: (response: any) => {
+      this.isUploading = false;
+      
+      // Check if response is successful (status 200-299)
+      if (response.status >= 200 && response.status < 300) {
+        // Show success popup
+        alert('Profile image uploaded successfully!');
+        
+        // Refresh the profile image with cache busting
+        if (this.employee) {
+          this.profileImageUrl = `${this.apiUrl}/${this.employee.empId}/viewProfileImage?t=${Date.now()}`;
+        }
+        this.selectedFile = null;
+        
+        // Clear the file input
+        const fileInput = document.getElementById('profileUpload') as HTMLInputElement;
+        if (fileInput) {
+          fileInput.value = '';
+        }
+      } else {
+        // Handle non-success status codes
+        this.errorMessage = 'Upload failed with status: ' + response.status;
+      }
+    },
+    error: (error: HttpErrorResponse) => {
+      this.isUploading = false;
+      console.error('Upload error details:', error);
+      
+      // More specific error handling
+      if (error.status === 400) {
+        this.errorMessage = error.error?.message || 'Invalid file format or size';
+      } else if (error.status === 413) {
+        this.errorMessage = 'File too large. Please select an image under 2MB.';
+      } else if (error.status === 415) {
+        this.errorMessage = 'Unsupported file type. Please use JPEG, PNG, or GIF.';
+      } else {
+        this.errorMessage = 'Failed to upload image. Please try again.';
+      }
+    }
+  });
+}
+private loadProfileImage(empId: string): void {
+  if (!empId) return;
+
+  // Add timestamp to avoid caching
+  const timestamp = Date.now();
+  const imageUrl = `${this.apiUrl}/${empId}/viewProfileImage?t=${timestamp}`;
+
+  // Create a test image to check if it exists
+  const testImage = new Image();
+  testImage.onload = () => {
+    // Image exists and loaded successfully
+    this.profileImageUrl = imageUrl;
+  };
+  testImage.onerror = () => {
+    // Image doesn't exist or failed to load
+    console.log('Profile image not found, using placeholder');
+    this.profileImageUrl = null;
+  };
+  testImage.src = imageUrl;
+}
 
   formatDate(date: string | null | undefined): string {
     if (!date) return 'N/A';

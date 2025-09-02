@@ -33,6 +33,11 @@
     </div>
   </div>
 
+  <div class="export-buttons" style="margin: 15px 0;">
+    <button class="btn-export pdf" (click)="exportToPDF()">Export to PDF</button>
+    <button class="btn-export excel" (click)="exportToExcel()">Export to Excel</button>
+  </div>
+
   <p *ngIf="salaryData.length > 0">
     Showing salary data from {{ startMonth }}/{{ startYear }} to {{ endMonth }}/{{ endYear }}.
   </p>
@@ -72,15 +77,14 @@
             <tr>
               <th>Sl.No</th>
               <th>Month</th>
-              <th>Gross Salary</th>
+              <th>Basic Salary</th>
               <th>Allowance</th>
               <th>Benefits</th>
               <th>Others</th>
-              <th>Net Salary</th>
+              <th>Gross Salary</th>
               <th>TDS</th>
               <th>GPF</th>
               <th>GIS</th>
-              <th>Leave Without Payment</th>
               <th>Revenue Rt.No.</th>
               <th>Revenue Rt. Date</th>
             </tr>
@@ -89,17 +93,16 @@
             <tr *ngFor="let item of salaryData; let i = index">
               <td>{{ i + 1 }}</td>
               <td>{{ item.salaryMonth }}</td>
-              <td>{{ formatDecimal(item.grossSalary) }}</td>
+               <td>{{ formatDecimal(item.basic) }}</td>
               <td>{{ formatDecimal(item.allowance) }}</td>
               <td>0</td>
               <td>0</td>
-              <td>{{ formatDecimal(item.netSalary) }}</td>
+              <td>{{ formatDecimal(item.grossSalary) }}</td>
               <td>{{ formatDecimal(item.tds) }}</td>
               <td>{{ formatDecimal(item.gpf) }}</td>
               <td>{{ formatDecimal(item.gis) }}</td>
-              <td>{{ formatDecimal(item.lwp) }}</td>
-              <td></td>
-              <td></td>
+              <td>{{ item.revenueRtNumber || '' }}</td>
+              <td>{{ getRevenueDate(item.salaryMonth) }}</td>
             </tr>
 
             <tr *ngIf="salaryData.length === 0">
@@ -113,23 +116,21 @@
               <td>{{ formatDecimal(employeeDetails?.tds) }}</td>
               <td>{{ formatDecimal(employeeDetails?.gpf) }}</td>
               <td>{{ formatDecimal(employeeDetails?.gis) }}</td>
-              <td>{{ formatDecimal(employeeDetails?.lwp) }}</td>
-              <td></td>
-              <td></td>
+              <td>{{ employeeDetails?.revenueRtNumber || '' }}</td>
+              <td>{{ getRevenueDate(employeeDetails?.salaryMonth) }}</td>
             </tr>
           </tbody>
           <tfoot>
             <tr class="total-row">
               <td colspan="2">Total</td>
-              <td>{{ formatDecimal(totalgrossSalary) }}</td>
+               <td>{{ formatDecimal(totalbasic) }}</td>
               <td>{{ formatDecimal(totalAllowance) }}</td>
               <td>0</td>
               <td>0</td>
-              <td>{{ formatDecimal(totalnetSalary) }}</td>
+              <td>{{ formatDecimal(totalgrossSalary) }}</td>
               <td>{{ formatDecimal(totalTds) }}</td>
               <td>{{ formatDecimal(totalGpf) }}</td>
               <td>{{ formatDecimal(totalGis) }}</td>
-              <td>{{ formatDecimal(totalLwp) }}</td>
               <td colspan="2"></td>
             </tr>
           </tfoot>
@@ -150,6 +151,4 @@
       </div>
     </div>
   </div>
-
-  <button class="save-button" (click)="saveData()">Download</button>
 </div>
