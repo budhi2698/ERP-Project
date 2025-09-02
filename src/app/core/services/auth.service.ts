@@ -17,11 +17,10 @@ export interface Permission {
 
 export interface User {
   userId: string;
-  deptId?: string;  // For backward compatibility
-  deptID?: string;  // Matches the API response
+  deptId?: string;
+  deptID?: string;
   isDeptHead: boolean;
-  empId: string;
-  ctoId?: string;
+  empId: string; // This will be used for both employees AND managers
   username: string;
   email: string;
   accountStatus: string;
@@ -96,17 +95,16 @@ export class AuthService {
   }
 
   public get roleBasedId(): string | null {
-    const user = this.currentUserValue;
-    if (!user) return null;
-    
-    if (typeof user.getRoleBasedId === 'function') {
-      return user.getRoleBasedId();
-    }
-    
-    return user.roleName === this.CTO_ROLE
-      ? (user.ctoId || user.userId)
-      : (user.empId || user.userId);
+  const user = this.currentUserValue;
+  if (!user) return null;
+  
+  if (typeof user.getRoleBasedId === 'function') {
+    return user.getRoleBasedId();
   }
+  
+  // For all roles, use empId (managers included)
+  return user.empId || user.userId;
+}
 
   // Role checking methods
   isAdmin(): boolean {
@@ -233,63 +231,66 @@ export class AuthService {
 
   // Authentication methods
   login(username: string, password: string): Observable<boolean> {
-    const url = `${environment.apiUrl}/api/auth/login`;
+  const url = `${environment.apiUrl}/api/auth/login`;
 
-    return this.http.post<any>(url, { username, password }).pipe(
-      switchMap(loginResponse => {
-        if (!loginResponse.success) {
-          throw new Error('Login failed');
+  return this.http.post<any>(url, { username, password }).pipe(
+    switchMap(loginResponse => {
+      if (!loginResponse.success) {
+        throw new Error('Login failed');
+      }
+      const userData = loginResponse.data.user;
+      const isDeptHead = !!userData.deptID;
+
+      const roleId = userData.role.roleId;
+      const roleName = userData.role.roleName;
+      const roleCode = userData.role.roleCode;
+
+      // Use empId for both employees and managers
+      const baseUser: User = {
+        userId: userData.userId,
+        empId: userData.empId, // Always use empId regardless of role
+        username: userData.username,
+        email: userData.email,
+        accountStatus: userData.accountStatus,
+        roleId: roleId,
+        roleName: roleName,
+        roleCode: roleCode,
+        mustChangePassword: userData.mustChangePassword,
+        accessToken: loginResponse.data.accessToken,
+        refreshToken: loginResponse.data.refreshToken,
+        isDeptHead: isDeptHead,
+        deptID: userData.deptID || null,
+        getRoleBasedId: function() {
+          // For all roles, use empId (including managers)
+          return this.empId || this.userId;
+        },
+        getDepartmentId: function() {
+          return this.deptID || this.deptId;
         }
-        const userData = loginResponse.data.user;
-        const isDeptHead = !!userData.deptID;
+      };
 
-        const roleId = userData.role.roleId;
-        const roleName = userData.role.roleName;
-        const roleCode = userData.role.roleCode;
+      return this.http.get<Permission[]>(
+        `${environment.apiUrl}/api/v1/role-permissions/role/${roleId}/permissions`
+      ).pipe(
+        tap(permissions => {
+          const completeUser = {
+            ...baseUser,
+            permissions: permissions
+          };
+          localStorage.setItem('currentUser', JSON.stringify(completeUser));
+          this.currentUserSubject.next(completeUser);
+          this.permissionsSubject.next(permissions);
+        }),
+        map(() => true)
+      );
+    }),
+    catchError(error => {
+      console.error('Login error', error);
+      return of(false);
+    })
+  );
+}
 
-        const baseUser: User = {
-          userId: userData.userId,
-          empId: roleName === 'Employee' ? userData.empId : undefined,
-          ctoId: roleName === 'Manager' ? (userData.ctoId || userData.userId) : undefined,
-          username: userData.username,
-          email: userData.email,
-          accountStatus: userData.accountStatus,
-          roleId: roleId,
-          roleName: roleName,
-          roleCode: roleCode,
-          mustChangePassword: userData.mustChangePassword,
-          accessToken: loginResponse.data.accessToken,
-          refreshToken: loginResponse.data.refreshToken,
-          isDeptHead: isDeptHead,
-          deptID: userData.deptID || null,
-          getRoleBasedId: function() {
-            return this.roleName === 'Manager' 
-              ? (this.ctoId || this.userId) 
-              : (this.empId || this.userId);
-          }
-        };
-
-        return this.http.get<Permission[]>(
-          `${environment.apiUrl}/api/v1/role-permissions/role/${roleId}/permissions`
-        ).pipe(
-          tap(permissions => {
-            const completeUser = {
-              ...baseUser,
-              permissions: permissions
-            };
-            localStorage.setItem('currentUser', JSON.stringify(completeUser));
-            this.currentUserSubject.next(completeUser);
-            this.permissionsSubject.next(permissions);
-          }),
-          map(() => true)
-        );
-      }),
-      catchError(error => {
-        console.error('Login error', error);
-        return of(false);
-      })
-    );
-  }
 
   refreshUserData(): Observable<User> {
     return this.http.get<any>(`${environment.apiUrl}/api/auth/current-user`).pipe(
@@ -520,7 +521,6 @@ export class AuthService {
       isDeptHead: user.isDeptHead,
       departmentId: user.getDepartmentId?.(),
       empId: user.empId,
-      ctoId: user.ctoId,
       accessLevel: this.getUserAccessLevel(),
       permissions: user.permissions?.map(p => p.permissionCode) || [],
       roleChecks: {
