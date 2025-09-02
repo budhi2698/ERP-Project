@@ -113,12 +113,6 @@ export class JobGradeService {
           }
         },
         error: (error) => {
-          console.error(`Error fetching from ${endpoint}:`, error);
-          if (error instanceof HttpErrorResponse) {
-            console.error('Error status:', error.status);
-            console.error('Error status text:', error.statusText);
-            console.error('Error details:', error.error);
-          }
         }
       }),
       map(response => response.data || response), // Handle both {data: {...}} and direct response
@@ -144,8 +138,6 @@ export class JobGradeService {
       salaryRangeValid: gradeData.salaryRangeValid || true
     };
 
-    console.log('Sending create grade request with payload:', JSON.stringify(payload, null, 2));
-
     interface ApiResponse {
       data?: Grade;
       success?: boolean;
@@ -154,7 +146,7 @@ export class JobGradeService {
     }
 
     // Use the correct endpoint for creating job grades with salary structure
-    const createUrl = `${this.baseUrl}/with-salary-structure`;
+    const createUrl = `${this.baseUrl}`;
 
     return this.http.post<ApiResponse | Grade>(createUrl, payload, {
       headers: {
@@ -162,9 +154,6 @@ export class JobGradeService {
         'Accept': 'application/json'
       }
     }).pipe(
-      tap((response: ApiResponse | Grade) => {
-        console.log('Create grade response:', response);
-      }),
       map((response: ApiResponse | Grade) => {
         // Handle different response formats
         if (response && 'data' in response && response.data) {
@@ -172,11 +161,9 @@ export class JobGradeService {
         } else if (response && 'gradeId' in response) {
           return response as Grade;
         }
-        console.warn('Unexpected response format from create grade:', response);
         throw new Error('Unexpected response format from server');
       }),
       catchError((error: any) => {
-        console.error('Error in createGrade:', error);
         return this.handleError(error);
       })
     );
@@ -196,8 +183,6 @@ export class JobGradeService {
       ...(gradeData.gradeName && { structureName: gradeData.gradeName })
     };
 
-    console.log(`Sending update grade request for ID ${gradeId} with payload:`, JSON.stringify(payload, null, 2));
-
     interface ApiResponse {
       data?: Grade;
       success?: boolean;
@@ -206,7 +191,7 @@ export class JobGradeService {
     }
 
     // Use the correct endpoint for updating job grades with salary structure
-    const updateUrl = `${this.baseUrl}/${gradeId}/with-salary-structure`;
+    const updateUrl = `${this.baseUrl}/${gradeId}`;
 
     return this.http.put<ApiResponse | Grade>(updateUrl, payload, {
       headers: {
@@ -214,9 +199,6 @@ export class JobGradeService {
         'Accept': 'application/json'
       }
     }).pipe(
-      tap((response: ApiResponse | Grade) => {
-        console.log('Update grade response:', response);
-      }),
       map((response: ApiResponse | Grade) => {
         // Handle different response formats
         if (response && 'data' in response && response.data) {
@@ -224,11 +206,9 @@ export class JobGradeService {
         } else if (response && 'gradeId' in response) {
           return response as Grade;
         }
-        console.warn('Unexpected response format from update grade:', response);
         throw new Error('Unexpected response format from server');
       }),
       catchError((error: any) => {
-        console.error('Error in updateGrade:', error);
         return this.handleError(error);
       })
     );
@@ -247,8 +227,6 @@ export class JobGradeService {
    * Handle HTTP errors
    */
   private handleError(error: HttpErrorResponse) {
-    console.error('Full error response:', error);
-
     let errorMessage = 'An unknown error occurred!';
     let errorDetails = '';
 
@@ -271,7 +249,6 @@ export class JobGradeService {
 
         // Log validation errors if present
         if (error.error.errors) {
-          console.error('Validation errors:', error.error.errors);
           const validationErrors = [];
           for (const key in error.error.errors) {
             if (error.error.errors.hasOwnProperty(key)) {
@@ -282,15 +259,6 @@ export class JobGradeService {
         }
       }
     }
-
-    // Log detailed error information
-    console.error('Error details:', {
-      status: error.status,
-      statusText: error.statusText,
-      url: error.url,
-      headers: error.headers,
-      error: error.error
-    });
 
     return throwError(() => ({
       message: errorMessage,

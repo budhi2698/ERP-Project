@@ -7,16 +7,19 @@ import { NgbModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../../environments/environment';
 import Swal from 'sweetalert2';
-import { finalize } from 'rxjs/operators';
+import { finalize, tap, catchError } from 'rxjs/operators';
 import { AuthService } from '../../../core/services/auth.service';
+import { Observable, of, forkJoin } from 'rxjs'; // Import Observable, of, and forkJoin
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
 
 interface TrainingCategory {
-  id: string;
+  categoryId: string; // Changed from 'id'
   categoryName: string;
   categoryCode: string;
   description?: string;
   isActive: boolean;
-  organizationId?: string;
+  orgId?: string; // Corrected from organizationId
   organizationName?: string;
   createdDate: string;
   modifiedDate: string;
@@ -44,7 +47,8 @@ interface Organization {
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
-    NgbModule
+    NgbModule,
+    AgGridModule
   ],
   templateUrl: './emp-categories.component.html',
   styleUrls: ['./emp-categories.component.scss']
@@ -59,6 +63,113 @@ export class EmpCategoriesComponent implements OnInit {
 
   searchQuery = '';
   
+  // AG Grid Properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  rowData: TrainingCategory[] = [];
+  
+  columnDefs: ColDef[] = [
+    {
+      headerName: 'Category Name',
+      field: 'categoryName',
+      sortable: true,
+      filter: true,
+      flex: 2,
+      cellRenderer: (params: any) => {
+        const description = params.data.description ? `<div class="text-muted small">${params.data.description}</div>` : '';
+        return `${params.value}${description}`;
+      }
+    },
+    {
+      headerName: 'Code',
+      field: 'categoryCode',
+      sortable: true,
+      filter: true,
+      flex: 1
+    },
+    {
+      headerName: 'Organization',
+      field: 'organizationName',
+      sortable: true,
+      filter: true,
+      flex: 1
+    },
+    {
+      headerName: 'Status',
+      field: 'isActive',
+      sortable: true,
+      filter: true,
+      valueFormatter: (params) => (params.value ? 'Active' : 'Inactive'),
+      cellRenderer: (params: any) => {
+        const status = params.value;
+        const badgeClass = status ? 'bg-success' : 'bg-secondary';
+        const text = status ? 'Active' : 'Inactive';
+        return `<span class="badge ${badgeClass}">${text}</span>`;
+      }
+    },
+    {
+      headerName: 'Created Date',
+      field: 'createdDate',
+      sortable: true,
+      filter: true,
+      valueFormatter: (params) => this.formatDate(params.value),
+      flex: 1.5
+    },
+    {
+      headerName: 'Modified Date',
+      field: 'modifiedDate',
+      sortable: true,
+      filter: true,
+      valueFormatter: (params) => this.formatDate(params.value),
+      flex: 1.5
+    },
+    {
+      headerName: 'Actions',
+      field: 'actions',
+      sortable: false,
+      filter: false,
+      width: 120,
+      pinned: 'right',
+      cellRenderer: (params: any) => {
+        if (!this.canEdit()) return '';
+        return `
+          <div class="action-buttons">
+            <button class="view-btn" data-action="view" data-id="${params.data.categoryId}" title="View">
+              <i class="bi bi-eye"></i>
+            </button>
+            <button class="edit-btn" data-action="edit" data-id="${params.data.categoryId}" title="Edit">
+              <i class="bi bi-pencil"></i>
+            </button>
+            <button class="delete-btn" data-action="delete" data-id="${params.data.categoryId}" title="Delete">
+              <i class="bi bi-trash"></i>
+            </button>
+          </div>
+        `;
+      }
+    }
+  ];
+
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event),
+    overlayNoRowsTemplate: 
+      `<div class="text-center py-5">
+        <h4 class="mt-3 text-muted">No Data Available</h4>
+      </div>`
+  };
+
   currentPage = 1;
   itemsPerPage = 10;
   totalPages = 1;
@@ -67,7 +178,7 @@ export class EmpCategoriesComponent implements OnInit {
   successMessage = '';
   errorMessage = '';
   
-  canEdit: boolean = false;
+  // canEdit: boolean = false;
   canViewDetails: boolean = true;
 
   form: FormGroup;
@@ -83,8 +194,8 @@ export class EmpCategoriesComponent implements OnInit {
     private modalService: NgbModal,
     private authService: AuthService
   ) {
-    this.canEdit = this.authService.hasFullAccess() || 
-                  this.authService.hasPermissionForModule('training_categories', 'write');
+    // this.canEdit = this.authService.hasFullAccess() || 
+    //               this.authService.hasPermissionForModule('training_categories', 'write');
     
     this.form = this.fb.group({
       categoryName: ['', [
@@ -103,10 +214,16 @@ export class EmpCategoriesComponent implements OnInit {
       status: [true]
     });
   }
+  
+  canEdit(): boolean {
+    return this.authService.hasFullAccess() || 
+           this.authService.hasPermissionForModule('training_categories', 'write');
+  }
 
   ngOnInit(): void {
-    this.loadCategories();
-    this.loadOrganizations();
+    this.loadOrganizations().subscribe(orgs => {
+      this.loadCategoriesWithOrganizations(orgs); // Pass loaded organizations
+    });
     
     // Listen to category name changes to generate code
     this.form.get('categoryName')?.valueChanges.subscribe(name => {
@@ -138,33 +255,78 @@ export class EmpCategoriesComponent implements OnInit {
     return newCode;
   }
 
-  loadOrganizations(): void {
-    this.http.get<Organization[]>(`${this.apiUrl}/api/v1/organizations`)
-      .subscribe({
-        next: (organizations) => {
-          this.organizations = organizations || [];
-        },
-        error: (error) => {
-          console.error('Error loading organizations:', error);
-          Swal.fire('Error', 'Failed to load organizations', 'error');
-        }
-      });
+  private processCategories(categories: TrainingCategory[], organizations: Organization[]): void {
+    this.categories = categories.map(category => {
+      const org = organizations.find(o => o.orgId === category.orgId);
+      return {
+        ...category,
+        organizationName: org ? org.orgName : 'N/A'
+      };
+    });
+    this.rowData = [...this.categories]; // Set rowData for AG Grid
+    // This is not needed anymore as AG Grid handles filtering internally
+    // this.applyFilter(); 
   }
 
-  loadCategories(): void {
+  loadOrganizations(): Observable<Organization[]> {
+    return this.http.get<Organization[]>(`${this.apiUrl}/api/v1/organizations`)
+      .pipe(
+        tap(organizations => {
+          this.organizations = organizations || [];
+        }),
+        catchError(error => {
+          console.error('Error loading organizations:', error);
+          Swal.fire('Error', 'Failed to load organizations', 'error');
+          return of([]); // Return an empty observable to continue the stream
+        })
+      );
+  }
+
+  loadCategories(): void { // This method will now be a wrapper or removed
+    // This method is no longer directly fetching and processing categories
+    // The logic has been moved to loadCategoriesWithOrganizations to ensure organization data is present.
+    // This can be removed if not needed elsewhere, or remain as a placeholder.
+    console.warn("loadCategories() called without organizations. Ensure it's called via loadOrganizations().subscribe(...).");
+  }
+
+  private loadCategoriesWithOrganizations(organizations: Organization[]): void {
     this.isLoading = true;
     this.http.get<TrainingCategory[]>(`${this.apiUrl}/api/v1/training/categories`)
       .pipe(finalize(() => this.isLoading = false))
       .subscribe({
         next: (categories) => {
-          this.categories = categories.map(category => {
-            const org = this.organizations.find(org => org.orgId === category.organizationId);
-            return {
-              ...category,
-              organizationName: org ? org.orgName : 'N/A'
-            };
+          const organizationsMap = new Map<string, Organization>();
+          organizations.forEach(org => organizationsMap.set(org.orgId, org));
+
+          const categoriesToProcess: TrainingCategory[] = [];
+          const missingOrgIds: string[] = [];
+
+          categories.forEach(category => {
+            if (category.orgId && !organizationsMap.has(category.orgId)) {
+              missingOrgIds.push(category.orgId);
+            }
+            categoriesToProcess.push(category);
           });
-          this.applyFilter();
+
+          if (missingOrgIds.length > 0) {
+            // Fetch missing organizations individually
+            const missingOrgObservables = missingOrgIds.map(orgId =>
+              this.http.get<Organization>(`${this.apiUrl}/api/v1/organizations/${orgId}`).pipe(
+                catchError(() => of(null)) // Return null if fetching fails for a single organization
+              )
+            );
+
+            forkJoin(missingOrgObservables).subscribe(fetchedOrgs => {
+              fetchedOrgs.forEach(org => {
+                if (org) {
+                  organizationsMap.set(org.orgId, org);
+                }
+              });
+              this.processCategories(categoriesToProcess, Array.from(organizationsMap.values()));
+            });
+          } else {
+            this.processCategories(categoriesToProcess, organizations);
+          }
         },
         error: (error) => {
           console.error('Error loading categories:', error);
@@ -173,28 +335,49 @@ export class EmpCategoriesComponent implements OnInit {
       });
   }
 
-  applySearch(): void {
-    if (!this.searchQuery.trim()) {
-      this.filteredCategories = [...this.categories];
+  onGridReady(params: GridReadyEvent) {
+    this.gridApi = params.api;
+  }
+
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      const categoryId = actionButton.getAttribute('data-id');
+
+      const category = this.categories.find(c => c.categoryId === categoryId);
+  
+      if (category) {
+        if (action === 'view') {
+          this.openViewModal(category);
+        } else if (action === 'edit') {
+          this.openEditModal(category);
+        } else if (action === 'delete') {
+          this.confirmDelete(category.categoryId);
+        }
+      } else {
+        console.warn("Category not found for ID:", categoryId);
+      }
     } else {
-      const query = this.searchQuery.toLowerCase().trim();
-      this.filteredCategories = this.categories.filter(category =>
-        category.categoryName.toLowerCase().includes(query) ||
-        category.categoryCode.toLowerCase().includes(query) ||
-        (category.description?.toLowerCase().includes(query) ?? false) ||
-        (category.organizationName?.toLowerCase().includes(query) ?? false)
-      );
+      console.log("Clicked element is not an action button.", target);
     }
-    this.currentPage = 1;
-    this.updateTotalPages();
+  }
+  
+  applySearch(): void {
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
+    }
   }
 
   applyFilter(): void {
+    // AG Grid handles filtering internally with quickFilterText
     this.applySearch();
   }
 
   openAddModal(): void {
-    if (!this.canEdit) return;
+    if (!this.canEdit()) return; // Use the method here
     
     this.isEditMode = false;
     this.isAddMode = true;
@@ -205,7 +388,7 @@ export class EmpCategoriesComponent implements OnInit {
   }
 
   openEditModal(category: TrainingCategory): void {
-    if (!this.canEdit) return;
+    if (!this.canEdit()) return; // Use the method here
     
     this.isEditMode = true;
     this.isAddMode = false;
@@ -226,7 +409,7 @@ export class EmpCategoriesComponent implements OnInit {
   }
 
   saveCategory(): void {
-    if (!this.canEdit) return;
+    if (!this.canEdit()) return; // Use the method here
     
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -242,15 +425,15 @@ export class EmpCategoriesComponent implements OnInit {
     
     this.isLoading = true;
 
-    const request = this.isEditMode && this.currentCategory?.id
-      ? this.http.put(`${this.apiUrl}/api/v1/training/categories/${this.currentCategory.id}`, categoryData)
+    const request = this.isEditMode && this.currentCategory?.categoryId
+      ? this.http.put(`${this.apiUrl}/api/v1/training/categories/${this.currentCategory.categoryId}`, categoryData)
       : this.http.post(`${this.apiUrl}/api/v1/training/categories`, categoryData);
 
     request.pipe(finalize(() => this.isLoading = false))
       .subscribe({
         next: () => {
           Swal.fire('Success', `Category ${this.isEditMode ? 'updated' : 'created'} successfully`, 'success');
-          this.loadCategories();
+          // this.loadCategories(); // No longer needed as AG Grid updates automatically with new rowData
           this.modalRef.close();
         },
         error: (error) => {
@@ -261,7 +444,7 @@ export class EmpCategoriesComponent implements OnInit {
   }
 
   confirmDelete(id: string): void {
-    if (!this.canEdit) return;
+    if (!this.canEdit()) return; // Use the method here
     
     Swal.fire({
       title: 'Are you sure?',
@@ -278,7 +461,8 @@ export class EmpCategoriesComponent implements OnInit {
           .subscribe({
             next: () => {
               Swal.fire('Deleted!', 'The category has been deleted.', 'success');
-              this.loadCategories();
+              // this.loadCategories(); // No longer needed as AG Grid updates automatically with new rowData
+              this.loadCategoriesWithOrganizations(this.organizations);
             },
             error: (error) => {
               console.error('Error deleting category:', error);
@@ -308,20 +492,21 @@ export class EmpCategoriesComponent implements OnInit {
   getStatusText(isActive: boolean): string {
     return isActive ? 'Active' : 'Inactive';
   }
-
-  updateTotalPages(): void {
-    this.totalPages = Math.ceil(this.filteredCategories.length / this.itemsPerPage) || 1;
-  }
-
-  get paginatedCategories(): TrainingCategory[] {
-    const start = (this.currentPage - 1) * this.itemsPerPage;
-    return this.filteredCategories.slice(start, start + this.itemsPerPage);
-  }
-
-  onPageChange(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  }
+  
+  // Removed pagination methods as AG Grid handles it
+  // updateTotalPages(): void {
+  //   this.totalPages = Math.ceil(this.filteredCategories.length / this.itemsPerPage) || 1;
+  // }
+  
+  // get paginatedCategories(): TrainingCategory[] {
+  //   const start = (this.currentPage - 1) * this.itemsPerPage;
+  //   return this.filteredCategories.slice(start, start + this.itemsPerPage);
+  // }
+  
+  // onPageChange(page: number): void {
+  //   if (page >= 1 && page <= this.totalPages) {
+  //     this.currentPage = page;
+  //     window.scrollTo({ top: 0, behavior: 'smooth' });
+  //   }
+  // }
 }

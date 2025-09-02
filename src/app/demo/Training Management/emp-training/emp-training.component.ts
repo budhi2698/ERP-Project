@@ -8,6 +8,8 @@ import { finalize } from 'rxjs/operators';
 import Swal from 'sweetalert2';
 import { TrainingService, TrainingProgram, TrainingNomination } from '../../../services/training.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
 
 interface TrainingNominationExtended extends Partial<TrainingNomination> {
   employeeName?: string;
@@ -38,7 +40,8 @@ interface TrainingProgramWithNominations extends Omit<TrainingProgram, 'status' 
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
-    NgbModule
+    NgbModule,
+    AgGridModule
   ],
   templateUrl: './emp-training.component.html',
   styleUrls: ['./emp-training.component.scss']
@@ -56,6 +59,135 @@ export class EmpTrainingComponent implements OnInit {
   searchQuery = '';
   dateRange: [Date | null, Date | null] = [null, null];
   
+  // AG Grid Properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  rowData: TrainingProgramWithNominations[] = [];
+  
+  columnDefs: ColDef[] = [
+    {
+      headerName: 'Program Name',
+      field: 'programName',
+      sortable: true,
+      filter: true,
+      flex: 2,
+      minWidth: 200,
+      cellRenderer: (params: any) => {
+        const description = params.data.description ? `<div class="text-muted small">${params.data.description}</div>` : '';
+        return `${params.value}${description}`;
+      }
+    },
+    {
+      headerName: 'Code',
+      field: 'programCode',
+      sortable: true,
+      filter: true,
+      flex: 1,
+      minWidth: 100
+    },
+    {
+      headerName: 'Start Date',
+      field: 'startDate',
+      sortable: true,
+      filter: true,
+      valueFormatter: (params) => params.value ? new Date(params.value).toLocaleDateString() : 'N/A',
+      flex: 1.2,
+      minWidth: 120
+    },
+    {
+      headerName: 'End Date',
+      field: 'endDate',
+      sortable: true,
+      filter: true,
+      valueFormatter: (params) => params.value ? new Date(params.value).toLocaleDateString() : 'N/A',
+      flex: 1.2,
+      minWidth: 120
+    },
+    {
+      headerName: 'Status',
+      field: 'isActive',
+      sortable: true,
+      filter: true,
+      valueFormatter: (params) => (params.value ? 'Active' : 'Inactive'),
+      cellRenderer: (params: any) => {
+        const status = params.value;
+        const badgeClass = status ? 'bg-success' : 'bg-danger';
+        const text = status ? 'Active' : 'Inactive';
+        return `<span class="badge ${badgeClass}">${text}</span>`;
+      },
+      width: 100
+    },
+    {
+      headerName: 'Location',
+      field: 'venue',
+      sortable: true,
+      filter: true,
+      flex: 1.5,
+      minWidth: 150
+    },
+    {
+      headerName: 'Held By',
+      field: 'heldBy',
+      sortable: true,
+      filter: true,
+      flex: 1.5,
+      minWidth: 150
+    },
+    {
+      headerName: 'Participants',
+      field: 'seatsBooked',
+      sortable: true,
+      filter: false,
+      valueGetter: (params) => `${params.data.seatsBooked || 0}/${params.data.maxSeats || 0}`,
+      width: 120
+    },
+    {
+      headerName: 'Actions',
+      field: 'actions',
+      sortable: false,
+      filter: false,
+      width: 120,
+      pinned: 'right',
+      cellRenderer: (params: any) => {
+        if (!this.canEdit()) return '';
+        return `
+          <div class="action-buttons">
+            <button class="view-btn" data-action="view" data-id="${params.data.programId}" title="View">
+              <i class="bi bi-eye"></i>
+            </button>
+            <button class="edit-btn" data-action="edit" data-id="${params.data.programId}" title="Edit">
+              <i class="bi bi-pencil"></i>
+            </button>
+            <button class="delete-btn" data-action="delete" data-id="${params.data.programId}" title="Delete">
+              <i class="bi bi-trash"></i>
+            </button>
+          </div>
+        `;
+      }
+    }
+  ];
+  
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+  
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event),
+    overlayNoRowsTemplate: 
+      `<div class="text-center py-5">
+        <h4 class="mt-3 text-muted">No Data Available</h4>
+      </div>`
+  };
+  
   currentPage = 1;
   itemsPerPage = 10;
   totalPages = 1;
@@ -63,7 +195,6 @@ export class EmpTrainingComponent implements OnInit {
   isEditMode = false;
   errorMessage = '';
   
-  canEdit: boolean = false;
   canViewDetails: boolean = true; // Allow all users to view details
 
   form: FormGroup;
@@ -78,9 +209,6 @@ export class EmpTrainingComponent implements OnInit {
     private fb: FormBuilder,
     private authService: AuthService
   ) {
-    this.canEdit = this.authService.hasFullAccess() || 
-                  this.authService.hasPermissionForModule('training', 'write');
-    
     this.currentTraining = {
       programId: '',
       programName: '',
@@ -156,6 +284,11 @@ export class EmpTrainingComponent implements OnInit {
     });
   }
 
+  canEdit(): boolean {
+    return this.authService.hasFullAccess() || 
+           this.authService.hasPermissionForModule('training', 'write');
+  }
+
   ngOnInit(): void {
     this.loadOrganizations();
     this.loadAllCategories();
@@ -202,12 +335,10 @@ export class EmpTrainingComponent implements OnInit {
 
   filterCategoriesByOrganization(orgId: string | null): void {
     if (!orgId) {
-      this.filteredCategories = this.allCategories
-        .filter(cat => cat.orgId !== null && cat.isActive !== false)
-        .map(({ categoryId, categoryName }) => ({ categoryId, categoryName }));
+      this.filteredCategories = []; // If no organization is selected, show no categories
     } else {
       this.filteredCategories = this.allCategories
-        .filter(cat => cat.orgId === orgId && cat.isActive !== false)
+        .filter(cat => cat.orgId === orgId)
         .map(({ categoryId, categoryName }) => ({ categoryId, categoryName }));
     }
     
@@ -222,7 +353,16 @@ export class EmpTrainingComponent implements OnInit {
     this.isLoading = true;
     this.trainingService.getOrganizations()
       .pipe(
-        finalize(() => this.isLoading = false)
+        finalize(() => {
+          this.isLoading = false;
+          // After organizations are loaded, ensure orgId is set in the form if available
+          const currentOrgId = this.form.get('orgId')?.value;
+          if (!currentOrgId && this.organizations.length > 0) {
+            this.form.get('orgId')?.setValue(this.organizations[0].orgId);
+          }
+          // Now filter categories based on the (potentially newly set) orgId
+          this.filterCategoriesByOrganization(this.form.get('orgId')?.value);
+        })
       )
       .subscribe({
         next: (organizations) => {
@@ -244,14 +384,40 @@ export class EmpTrainingComponent implements OnInit {
       .subscribe({
         next: (programs) => {
           this.trainingPrograms = programs;
-          this.filteredPrograms = [...this.trainingPrograms];
+          this.rowData = [...this.trainingPrograms]; // Set rowData for AG Grid
           this.loadNominationsForPrograms();
         },
         error: (error) => {
           console.error('Error loading training programs:', error);
           Swal.fire('Error', 'Failed to load training programs', 'error');
+          this.rowData = []; // Ensure rowData is empty on error
         }
       });
+  }
+
+  onGridReady(params: GridReadyEvent) {
+    this.gridApi = params.api;
+  }
+  
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      const programId = actionButton.getAttribute('data-id');
+      const program = this.trainingPrograms.find(p => p.programId === programId);
+  
+      if (program) {
+        if (action === 'view') {
+          this.openViewModal(program);
+        } else if (action === 'edit') {
+          this.openEditModal(program);
+        } else if (action === 'delete') {
+          this.confirmDelete(program.programId);
+        }
+      }
+    }
   }
 
   loadNominationsForPrograms(): void {
@@ -266,11 +432,13 @@ export class EmpTrainingComponent implements OnInit {
               program.status = 'No Nominations';
             }
             program.seatsBooked = nominations?.length || 0;
+            this.rowData = [...this.trainingPrograms]; // Trigger AG Grid change detection
           },
           error: (error) => {
             console.error(`Error loading nominations for program ${program.programId}:`, error);
             program.status = 'Error loading status';
             program.seatsBooked = 0;
+            this.rowData = [...this.trainingPrograms]; // Trigger AG Grid change detection
           }
         });
     });
@@ -287,40 +455,27 @@ export class EmpTrainingComponent implements OnInit {
   }
 
   applySearch(): void {
-    if (!this.searchQuery.trim()) {
-      this.filteredPrograms = [...this.trainingPrograms];
-      return;
-    }
-
-    const query = this.searchQuery.toLowerCase().trim();
-    this.filteredPrograms = this.trainingPrograms.filter(program => {
-      const programName = program.programName?.toLowerCase() || '';
-      const programCode = program.programCode?.toLowerCase() || '';
-      const heldBy = program.heldBy?.toLowerCase() || '';
-      const venue = program.venue?.toLowerCase() || '';
-      
-      return programName.includes(query) ||
-             programCode.includes(query) ||
-             heldBy.includes(query) ||
-             venue.includes(query);
-    });
-  }
-
-  updateTotalPages(): void {
-    this.totalPages = Math.ceil(this.filteredPrograms.length / this.itemsPerPage) || 1;
-  }
-
-  get paginatedPrograms(): TrainingProgramWithNominations[] {
-    const startIndex = (this.currentPage - 1) * this.itemsPerPage;
-    return this.filteredPrograms.slice(startIndex, startIndex + this.itemsPerPage);
-  }
-
-  onPageChange(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
     }
   }
+
+  // Removed pagination methods as AG Grid handles it
+  // updateTotalPages(): void {
+  //   this.totalPages = Math.ceil(this.filteredPrograms.length / this.itemsPerPage) || 1;
+  // }
+  
+  // get paginatedPrograms(): TrainingProgramWithNominations[] {
+  //   const startIndex = (this.currentPage - 1) * this.itemsPerPage;
+  //   return this.filteredPrograms.slice(startIndex, startIndex + this.itemsPerPage);
+  // }
+  
+  // onPageChange(page: number): void {
+  //   if (page >= 1 && page <= this.totalPages) {
+  //     this.currentPage = page;
+  //     window.scrollTo({ top: 0, behavior: 'smooth' });
+  //   }
+  // }
 
   private generateProgramCode(programName: string): string {
     if (!programName) return '';
@@ -339,7 +494,7 @@ export class EmpTrainingComponent implements OnInit {
   }
 
   openAddModal(): void {
-    if (!this.canEdit) return;
+    if (!this.canEdit()) return; // Use the method here
     
     this.isEditMode = false;
     this.currentTraining = {
@@ -388,7 +543,7 @@ export class EmpTrainingComponent implements OnInit {
   }
 
   openEditModal(program: TrainingProgramWithNominations): void {
-    if (!this.canEdit) return;
+    if (!this.canEdit()) return; // Use the method here
     
     this.isEditMode = true;
     this.currentTraining = { ...program };
@@ -422,7 +577,7 @@ export class EmpTrainingComponent implements OnInit {
   }
 
   confirmDelete(programId: string): void {
-    if (!this.canEdit) return;
+    if (!this.canEdit()) return; // Use the method here
     
     Swal.fire({
       title: 'Are you sure?',
@@ -434,7 +589,7 @@ export class EmpTrainingComponent implements OnInit {
     }).then((result) => {
       if (result.isConfirmed) {
         this.trainingPrograms = this.trainingPrograms.filter(p => p.programId !== programId);
-        this.filteredPrograms = this.filteredPrograms.filter(p => p.programId !== programId);
+        this.rowData = this.rowData.filter(p => p.programId !== programId); // Update rowData for AG Grid
         
         Swal.fire(
           'Deleted!',
@@ -442,7 +597,7 @@ export class EmpTrainingComponent implements OnInit {
           'success'
         );
         
-        this.updateTotalPages();
+        // Removed: this.updateTotalPages();
       }
     });
   }
@@ -494,7 +649,7 @@ export class EmpTrainingComponent implements OnInit {
   }
 
   saveTraining(): void {
-    if (!this.canEdit) return;
+    if (!this.canEdit()) return; // Use the method here
     
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -565,7 +720,7 @@ export class EmpTrainingComponent implements OnInit {
 
   private handleSaveSuccess(action: 'created' | 'updated'): void {
     Swal.fire('Success', `Training program ${action} successfully`, 'success');
-    this.loadTrainingPrograms();
+    this.loadTrainingPrograms(); // Reload programs to update AG Grid
     this.modalService.dismissAll();
   }
 

@@ -43,6 +43,7 @@ export interface Department {
   reporting_structure: string | null;
   created_date: string;
   modified_date: string | null;
+  status?: boolean; // Add status property
 }
 
 export interface DepartmentListResponse {

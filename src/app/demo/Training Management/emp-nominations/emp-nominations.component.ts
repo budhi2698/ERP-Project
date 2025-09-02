@@ -10,6 +10,8 @@ import { Subject, of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { AuthService } from 'src/app/core/services/auth.service';
 import Swal from 'sweetalert2';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
 
 interface TrainingProgram {
   programId: string;
@@ -87,7 +89,8 @@ interface TrainingNominationWithProgram extends TrainingNomination {
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
-    NgbModule
+    NgbModule,
+    AgGridModule
   ],
   templateUrl: './emp-nominations.component.html',
   styleUrls: ['./emp-nominations.component.scss']
@@ -112,6 +115,145 @@ export class EmpNominationsComponent implements OnInit {
   filteredNominations: TrainingNominationWithProgram[] = [];
   currentNomination: TrainingNominationWithProgram | null = null;
   searchQuery = '';
+  
+  // AG Grid Properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  rowData: TrainingNominationWithProgram[] = [];
+  
+  columnDefs: ColDef[] = [
+    {
+      headerName: 'Training Name',
+      field: 'programName',
+      sortable: true,
+      filter: true,
+      flex: 2,
+      minWidth: 200,
+      cellRenderer: (params: any) => {
+        const programCode = params.data.programCode ? `<div class="text-muted small">${params.data.programCode}</div>` : '';
+        return `<div>${params.value || 'N/A'}</div>${programCode}`;
+      }
+    },
+    {
+      headerName: 'Employee Name',
+      field: 'employeeName',
+      sortable: true,
+      filter: true,
+      flex: 1.5,
+      minWidth: 150
+    },
+    {
+      headerName: 'Nominated Date',
+      field: 'createdDate',
+      sortable: true,
+      filter: true,
+      valueFormatter: (params) => params.value ? new Date(params.value).toLocaleDateString() : 'N/A',
+      flex: 1.2,
+      minWidth: 120
+    },
+    {
+      headerName: 'Status',
+      field: 'status',
+      sortable: true,
+      filter: true,
+      cellRenderer: (params: any) => {
+        const status = params.value;
+        const badgeClass = this.getStatusBadgeClass(status);
+        const displayText = params.data.isApprovedGroupRow ? `Approved (${this.countApprovedInTraining(params.data)})` : (status || 'N/A');
+        return `<span class="badge ${badgeClass}">${displayText}</span>`;
+      },
+      width: 130
+    },
+    {
+      headerName: 'Training Period',
+      field: 'startDate',
+      sortable: true,
+      filter: true,
+      valueGetter: (params) => {
+        const startDate = params.data.startDate ? new Date(params.data.startDate).toLocaleDateString() : 'N/A';
+        const endDate = params.data.endDate ? new Date(params.data.endDate).toLocaleDateString() : 'N/A';
+        return `${startDate} - ${endDate}`;
+      },
+      flex: 1.5,
+      minWidth: 180
+    },
+    {
+      headerName: 'Location',
+      field: 'location',
+      sortable: true,
+      filter: true,
+      flex: 1,
+      minWidth: 120
+    },
+    {
+      headerName: 'Trainer',
+      field: 'trainerName',
+      sortable: true,
+      filter: true,
+      flex: 1,
+      minWidth: 120
+    },
+    {
+      headerName: 'Actions',
+      field: 'actions',
+      sortable: false,
+      filter: false,
+      width: 120,
+      pinned: 'right',
+      cellRenderer: (params: any) => {
+        const isApprovedGroupRow = params.data.isApprovedGroupRow;
+        const canEdit = this.canEdit();
+        const canDelete = this.canDelete();
+        
+        let buttons = `
+          <div class="action-buttons">
+            <button class="view-btn" data-action="view" data-id="${params.data.id}" title="View">
+              <i class="bi bi-eye"></i>
+            </button>
+        `;
+        
+        if (canEdit && !isApprovedGroupRow) {
+          buttons += `
+            <button class="edit-btn" data-action="edit" data-id="${params.data.id}" title="Edit">
+              <i class="bi bi-pencil"></i>
+            </button>
+          `;
+        }
+        
+        if (canDelete && !isApprovedGroupRow) {
+          buttons += `
+            <button class="delete-btn" data-action="delete" data-id="${params.data.id}" title="Delete">
+              <i class="bi bi-trash"></i>
+            </button>
+          `;
+        }
+        
+        buttons += `</div>`;
+        return buttons;
+      }
+    }
+  ];
+  
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+  
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event),
+    overlayNoRowsTemplate: 
+      `<div class="text-center py-5">
+        <h4 class="mt-3 text-muted">No Data Available</h4>
+      </div>`
+  };
   
   // Date range for filtering
   dateRange: [Date | null, Date | null] = [null, null];
@@ -279,6 +421,31 @@ export class EmpNominationsComponent implements OnInit {
     });
   }
 
+  onGridReady(params: GridReadyEvent) {
+    this.gridApi = params.api;
+  }
+  
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      const nominationId = actionButton.getAttribute('data-id');
+      const nomination = this.nominations.find(n => n.id === nominationId);
+  
+      if (nomination) {
+        if (action === 'view') {
+          this.openViewModal(nomination);
+        } else if (action === 'edit') {
+          this.openEditModal(nomination);
+        } else if (action === 'delete') {
+          this.confirmDelete(nomination.id);
+        }
+      }
+    }
+  }
+
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
@@ -372,7 +539,7 @@ export class EmpNominationsComponent implements OnInit {
     // If there are no programs, set empty nominations and return
     if (programIds.length === 0) {
       this.nominations = [];
-      this.filteredNominations = [];
+      this.rowData = []; // Clear AG Grid rowData
       this.isLoading = false;
       return;
     }
@@ -435,8 +602,10 @@ export class EmpNominationsComponent implements OnInit {
         // First, enrich from cached employees to avoid unknown names
         this.updateNominationEmployeeNamesFromCache();
         // Build display rows: non-approved individually + one approved group row per training
-        this.filteredNominations = this.getDisplayRows(this.nominations);
-        this.updateTotalPages();
+        this.rowData = this.getDisplayRows(this.nominations); // Set rowData for AG Grid
+        // This is no longer needed as AG Grid handles pagination and filtering
+        // this.filteredNominations = this.getDisplayRows(this.nominations);
+        // this.updateTotalPages();
         this.isLoading = false;
         
         // Fetch employee names for all nominations
@@ -500,6 +669,8 @@ export class EmpNominationsComponent implements OnInit {
         const updatedNomination = this.nominations.find(n => n.id === nomination.id);
         if (updatedNomination) {
           updatedNomination.employeeName = fullName;
+          // this.gridApi.applyTransaction({ update: [updatedNomination] }); // Update row in AG Grid
+          this.rowData = [...this.rowData]; // Trigger AG Grid change detection
         }
       }
     });
@@ -612,24 +783,9 @@ export class EmpNominationsComponent implements OnInit {
   }
 
   applySearch(): void {
-    // Always start from the composed display rows
-    const base = this.getDisplayRows(this.nominations);
-    if (!this.searchQuery.trim()) {
-      this.filteredNominations = base;
-      this.updateTotalPages();
-      return;
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
     }
-
-    const query = this.searchQuery.toLowerCase().trim();
-    const filtered = base.filter(nomination => 
-      (nomination.programName?.toLowerCase().includes(query) ||
-      nomination.programCode?.toLowerCase().includes(query) ||
-      nomination.status?.toLowerCase().includes(query) ||
-      nomination.location?.toLowerCase().includes(query)) ?? false
-    );
-    this.filteredNominations = filtered;
-    this.currentPage = 1;
-    this.updateTotalPages();
   }
 
   openAddModal(): void {
@@ -869,26 +1025,28 @@ export class EmpNominationsComponent implements OnInit {
     return date.toISOString().split('T')[0];
   }
 
-  updateTotalPages(): void {
-    this.totalPages = Math.ceil(this.filteredNominations.length / this.itemsPerPage) || 1;
-  }
-
-  get paginatedNominations(): TrainingNominationWithProgram[] {
-    const start = (this.currentPage - 1) * this.itemsPerPage;
-    return this.filteredNominations.slice(start, start + this.itemsPerPage);
-  }
-
+  // Removed pagination methods as AG Grid handles it
+  // updateTotalPages(): void {
+  //   this.totalPages = Math.ceil(this.filteredNominations.length / this.itemsPerPage) || 1;
+  // }
+  
+  // get paginatedNominations(): TrainingNominationWithProgram[] {
+  //   const start = (this.currentPage - 1) * this.itemsPerPage;
+  //   return this.filteredNominations.slice(start, start + this.itemsPerPage);
+  // }
+  
   formatDate(dateString: string | undefined): string {
     if (!dateString) return 'N/A';
     return new Date(dateString).toLocaleDateString();
   }
 
-  onPageChange(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  }
+  // Removed pagination methods as AG Grid handles it
+  // onPageChange(page: number): void {
+  //   if (page >= 1 && page <= this.totalPages) {
+  //     this.currentPage = page;
+  //     window.scrollTo({ top: 0, behavior: 'smooth' });
+  //   }
+  // }
 
   getStatusBadgeClass(status: string): string {
     switch (status) {

@@ -12,6 +12,12 @@ interface DepartmentTableItem extends Department {
 import { HttpClientModule } from '@angular/common/http';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { NgbModal, NgbModalRef, NgbModule } from '@ng-bootstrap/ng-bootstrap';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
+import { ModuleRegistry, AllCommunityModule } from 'ag-grid-community';
+
+// Register AG Grid modules
+// ModuleRegistry.registerModules([AllCommunityModule]); // Removed as it's globally registered
 
 @Component({
   selector: 'app-department',
@@ -21,7 +27,8 @@ import { NgbModal, NgbModalRef, NgbModule } from '@ng-bootstrap/ng-bootstrap';
     HttpClientModule,
     ReactiveFormsModule,
     FormsModule,
-    NgbModule
+    NgbModule,
+    AgGridModule
   ],
   templateUrl: './department.component.html',
   styleUrls: ['./department.component.scss']
@@ -55,6 +62,29 @@ export class DepartmentComponent implements OnInit {
 
   @ViewChild('departmentModal') departmentModal!: TemplateRef<any>;
 
+  // AG Grid properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  rowData: DepartmentTableItem[] = [];
+  columnDefs: ColDef[] = [];
+  
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+  
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event)
+  };
+
   constructor(
     private departmentService: DepartmentService,
     private fb: FormBuilder,
@@ -68,11 +98,11 @@ export class DepartmentComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.initializeColumnDefs();
     this.initializeForm();
     this.loadDepartments();
     this.loadOrganizations();
     this.loadBranches();
-    this.updatePagination();
   }
 
   initializeForm() {
@@ -172,10 +202,12 @@ export class DepartmentComponent implements OnInit {
         if (response && response.success) {
           this.departments = response.data.map(dept => ({
             ...dept,
-            org_name: dept.org_name || 'N/A',
-            branch_name: dept.branch_name || 'N/A',
-            sub_departments_count: dept.sub_departments?.length || 0
+            org_name: dept.organization?.orgName || 'N/A',
+            branch_name: dept.branch?.branchName || 'N/A',
+            sub_departments_count: dept.sub_departments?.length || 0,
+            status: dept.status // Ensure status is mapped
           }));
+          this.rowData = [...this.departments]; // Set rowData for AG Grid
           this.applyFilters();
         } else {
           this.error = response?.message || 'Failed to load departments';
@@ -191,35 +223,33 @@ export class DepartmentComponent implements OnInit {
   }
 
   applyFilters(): void {
-    if (!this.departments) return;
+    if (!this.gridApi) return;
     
-    this.filteredDepartments = this.departments.filter(dept => {
-      // Search filter - check if search query matches dept_name or dept_code
-      const searchMatch = !this.searchQuery || 
-                         (dept.dept_name && dept.dept_name.toLowerCase().includes(this.searchQuery.trim().toLowerCase())) ||
-                         (dept.dept_code && dept.dept_code.toLowerCase().includes(this.searchQuery.trim().toLowerCase()));
-      
-      // Organization filter - check if department's orgId is in selectedOrganizations
+    // Apply quick filter for search query
+    this.gridApi.setGridOption('quickFilterText', this.searchQuery);
+
+    // For other filters (organization, status), we need to manually filter the rowData
+    // or implement custom filters in AG-Grid. For now, we will re-filter the original data
+    // and set it as new rowData. This approach might not be optimal for very large datasets.
+    let filteredData = this.departments.filter(dept => {
+      // Organization filter
       const orgMatch = this.selectedOrganizations.length === 0 || 
                       (dept.organization && this.selectedOrganizations.includes(dept.organization.orgId));
       
-      // Status filter - check if status matches the selected status
+      // Status filter
       const statusMatch = this.selectedStatus === null || 
                          (this.selectedStatus === 'active' && dept.status === true) || 
                          (this.selectedStatus === 'inactive' && dept.status === false);
       
-      return searchMatch && orgMatch && statusMatch;
+      return orgMatch && statusMatch;
     });
+    this.rowData = filteredData; // Update rowData with filtered data before quick filter
 
     // Update filter count
     this.activeFilterCount = 
       (this.searchQuery.trim() ? 1 : 0) + 
       this.selectedOrganizations.length + 
       (this.selectedStatus !== null ? 1 : 0);
-
-    // Reset to first page and update pagination
-    this.currentPage = 1;
-    this.updatePagination();
   }
 
   toggleOrganization(orgId: string): void {
@@ -229,10 +259,12 @@ export class DepartmentComponent implements OnInit {
     } else {
       this.selectedOrganizations.splice(index, 1);
     }
+    this.applyFilters(); // Apply filters when organization selection changes
   }
 
   toggleStatus(status: string): void {
     this.selectedStatus = this.selectedStatus === status ? null : status;
+    this.applyFilters(); // Apply filters when status changes
   }
 
   clearFilters(): void {
@@ -242,17 +274,20 @@ export class DepartmentComponent implements OnInit {
     this.applyFilters();
   }
 
-  get totalPages(): number {
-    return this._totalPages;
-  }
-
-  get paginatedDepartments(): DepartmentTableItem[] {
-    return this._paginatedDepartments;
-  }
-
-  get showPagination(): boolean {
-    return this.filteredDepartments.length > this.itemsPerPage;
-  }
+  // Removed manual pagination properties and methods
+  // get totalPages(): number {
+  //   return this._totalPages;
+  // }
+  // get paginatedDepartments(): DepartmentTableItem[] {
+  //   return this._paginatedDepartments;
+  // }
+  // get showPagination(): boolean {
+  //   return this.filteredDepartments.length > this.itemsPerPage;
+  // }
+  // onPageChange(page: number): void {
+  //   this.currentPage = page;
+  //   this.updatePagination();
+  // }
 
   @HostListener('document:click', ['$event'])
   onClick(event: MouseEvent) {
@@ -477,8 +512,103 @@ export class DepartmentComponent implements OnInit {
     }
   }
 
-  onPageChange(page: number): void {
-    this.currentPage = page;
-    this.updatePagination();
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.rowData = this.departments; // Set initial rowData
+  }
+
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+    const department = event.data;
+    
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      
+      if (action === 'view') {
+        this.viewDepartment(department);
+      } else if (action === 'edit') {
+        this.openEditModal(department);
+      }
+    }
+  }
+
+  initializeColumnDefs(): void {
+    this.columnDefs = [
+      {
+        headerName: 'Department Code',
+        field: 'dept_code',
+        sortable: true,
+        filter: true,
+        width: 150
+      },
+      {
+        headerName: 'Department Name',
+        field: 'dept_name',
+        sortable: true,
+        filter: true,
+        flex: 1,
+        minWidth: 200
+      },
+      {
+        headerName: 'Organization',
+        field: 'org_name',
+        sortable: true,
+        filter: true,
+        width: 180
+      },
+      {
+        headerName: 'Branch',
+        field: 'branch_name',
+        sortable: true,
+        filter: true,
+        width: 180
+      },
+      {
+        headerName: 'Sub-Departments',
+        field: 'sub_departments_count',
+        sortable: true,
+        filter: true,
+        width: 150,
+        valueFormatter: params => params.value === undefined ? 'N/A' : params.value.toString()
+      },
+      {
+        headerName: 'Status',
+        field: 'status',
+        sortable: true,
+        filter: true,
+        width: 100,
+        cellRenderer: (params: any) => {
+          const status = params.value;
+          const badgeClass = status ? 'bg-success' : 'bg-secondary';
+          const text = status ? 'Active' : 'Inactive';
+          return `<span class="badge ${badgeClass}">${text}</span>`;
+        }
+      },
+      {
+        headerName: 'Actions',
+        field: 'actions',
+        sortable: false,
+        filter: false,
+        width: 120,
+        pinned: 'right',
+        cellRenderer: (params: any) => {
+          return `
+            <div class="action-buttons">
+              <button class="btn btn-sm btn-primary edit-btn" 
+                      data-action="view" 
+                      title="View Details">
+                <i class="bi bi-eye"></i>
+              </button>
+              <button class="btn btn-sm btn-info edit-btn" 
+                      data-action="edit" 
+                      title="Edit Department">
+                <i class="bi bi-pencil"></i>
+              </button>
+            </div>
+          `;
+        }
+      }
+    ];
   }
 }

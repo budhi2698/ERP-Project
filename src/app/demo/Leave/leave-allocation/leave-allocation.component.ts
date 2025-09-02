@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -7,13 +7,17 @@ import { catchError } from 'rxjs/operators';
 import { LeaveService, Employee } from '../../../services/leave.service';
 import { DepartmentService, Branch, Department } from '../../../services/department.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
+
 
 @Component({
   selector: 'app-leave-allocation',
   standalone: true,
   imports: [
     CommonModule,
-    FormsModule
+    FormsModule,
+    AgGridModule
   ],
   templateUrl: './leave-allocation.component.html',
   styleUrls: ['./leave-allocation.component.scss']
@@ -42,6 +46,29 @@ export class LeaveAllocationComponent implements OnInit {
   isAdmin = false;
   currentUser: any;
 
+  // AG Grid properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  rowData: Employee[] = [];
+  columnDefs: ColDef[] = [];
+
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event)
+  };
+
   constructor(
     private leaveService: LeaveService,
     private departmentService: DepartmentService,
@@ -50,6 +77,7 @@ export class LeaveAllocationComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.initializeColumnDefs();
     this.currentUser = this.authService.currentUserValue;
     this.isAdmin = this.authService.isAdmin() || this.authService.isCTO();
     
@@ -74,7 +102,6 @@ export class LeaveAllocationComponent implements OnInit {
     this.departmentService.getBranches().subscribe({
       next: (branches) => {
         this.branches = branches;
-        console.log(this.branches)
       },
       error: (err) => {
         console.error('Error loading branches:', err);
@@ -100,20 +127,9 @@ export class LeaveAllocationComponent implements OnInit {
   }
 
   applyFilters(): void {
-    this.filteredEmployees = this.employees.filter(employee => {
-      const matchesBranch = !this.selectedBranch || 
-        (employee.branchName === this.getBranchName(this.selectedBranch));
-      
-      const matchesDepartment = !this.selectedDepartment || 
-        (employee.departmentName === this.getDepartmentName(this.selectedDepartment));
-      
-      const matchesSearch = !this.searchQuery || 
-        (employee.empCode && employee.empCode.toLowerCase().includes(this.searchQuery.toLowerCase())) ||
-        ((employee.firstName + ' ' + (employee.middleName ? employee.middleName + ' ' : '') + employee.lastName).toLowerCase()
-          .includes(this.searchQuery.toLowerCase()));
-      
-      return matchesBranch && matchesDepartment && matchesSearch;
-    });
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
+    }
   }
   
   getBranchName(branchId: string): string {
@@ -214,7 +230,7 @@ export class LeaveAllocationComponent implements OnInit {
             departmentName: this.getDepartmentName(emp.details?.deptId),
             organizationName: 'N/A'
           }));
-          this.filteredEmployees = [...this.employees];
+          this.rowData = [...this.employees]; // Set rowData for AG Grid
           this.loading = false;
           return;
         }
@@ -251,14 +267,14 @@ export class LeaveAllocationComponent implements OnInit {
               };
             });
 
-            this.filteredEmployees = [...this.employees];
+            this.rowData = [...this.employees]; // Set rowData for AG Grid
             this.loading = false;
           },
           error: (err) => {
             console.error('Error loading organizations:', err);
             this.error = 'Failed to load organization details. Some information may be incomplete.';
             this.employees = employeeData;
-            this.filteredEmployees = [...this.employees];
+            this.rowData = [...this.employees]; // Set rowData for AG Grid
             this.loading = false;
           }
         });
@@ -267,7 +283,7 @@ export class LeaveAllocationComponent implements OnInit {
         console.error('Error loading employees:', err);
         this.error = 'Failed to load employees. Please try again later.';
         this.employees = [];
-        this.filteredEmployees = [];
+        this.rowData = []; // Set rowData for AG Grid
         this.loading = false;
       }
     });
@@ -281,103 +297,177 @@ export class LeaveAllocationComponent implements OnInit {
   }
 
   onSearchChange(): void {
-    // Only reset page if search query has actually changed
-    if (this._searchQuery !== this.searchQuery) {
-      this._searchQuery = this.searchQuery;
-      this.currentPage = 1;  // Reset to first page on new search
+    // Apply quick filter to AG Grid
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
     }
   }
 
   // Filter employees based on search and selected filters
   updateFilteredEmployees(): void {
-    let filtered = this.employees;
-    
-    if (this.searchQuery) {
-      const query = this.searchQuery.toLowerCase();
-      filtered = filtered.filter(emp => {
-        const fullName = this.getFullName(emp).toLowerCase();
-        return (
-          emp.empCode.toLowerCase().includes(query) ||
-          fullName.includes(query) ||
-          (emp.organizationName?.toLowerCase().includes(query) || '')
-        );
-      });
-    }
-    
-    this.filteredEmployees = filtered;
-    this.currentPage = 1; // Reset to first page when filters change
-  }
-  
-  get totalPages(): number {
-    return Math.ceil(this.filteredEmployees.length / this.itemsPerPage);
-  }
-  
-  get paginatedEmployees(): Employee[] {
-    const startIndex = (this.currentPage - 1) * this.itemsPerPage;
-    const endIndex = startIndex + this.itemsPerPage;
-    return this.filteredEmployees.slice(startIndex, endIndex);
-  }
-  
-  changePage(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
+    // AG Grid handles filtering internally, so we just set the quick filter.
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
     }
   }
   
-  getPages(): number[] {
-    const pages: number[] = [];
-    const maxPages = 5; // Show max 5 page numbers in the pagination
-    
-    if (this.totalPages <= maxPages) {
-      // If total pages are less than max pages, show all
-      for (let i = 1; i <= this.totalPages; i++) {
-        pages.push(i);
-      }
-    } else {
-      // Always include first page
-      pages.push(1);
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    // The rowData is already set in loadEmployees, so we don't need to set it here again.
+    // Also apply initial filters if any, in case loadEmployees completed before gridReady.
+    this.applyFilters();
+  }
+  
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      const empId = actionButton.getAttribute('data-id');
       
-      // Calculate start and end of the middle section
-      let start = Math.max(2, this.currentPage - 1);
-      let end = Math.min(this.totalPages - 1, this.currentPage + 1);
-      
-      // Adjust if we're near the start or end
-      if (this.currentPage <= 3) {
-        end = 3;
-      } else if (this.currentPage >= this.totalPages - 2) {
-        start = this.totalPages - 2;
-      }
-      
-      // Add ellipsis if needed after first page
-      if (start > 2) {
-        pages.push(-1); // -1 represents ellipsis
-      }
-      
-      // Add middle pages
-      for (let i = start; i <= end; i++) {
-        if (i > 1 && i < this.totalPages) {
-          pages.push(i);
+      if (action === 'view' && empId) {
+        // Find the full employee object from the rowData based on empId
+        const employee = this.rowData.find(e => e.empId === empId);
+        if (employee) {
+          this.viewEmployeeDetails(employee);
         }
       }
-      
-      // Add ellipsis if needed before last page
-      if (end < this.totalPages - 1) {
-        pages.push(-1); // -1 represents ellipsis
-      }
-      
-      // Always include last page
-      if (this.totalPages > 1) {
-        pages.push(this.totalPages);
-      }
     }
-    
-    return pages;
   }
+
+  // Pagination methods are no longer needed with AG Grid pagination
+  // get totalPages(): number {
+  //   return Math.ceil(this.filteredEmployees.length / this.itemsPerPage);
+  // }
+  
+  // get paginatedEmployees(): Employee[] {
+  //   const startIndex = (this.currentPage - 1) * this.itemsPerPage;
+  //   const endIndex = startIndex + this.itemsPerPage;
+  //   return this.filteredEmployees.slice(startIndex, endIndex);
+  // }
+  
+  // changePage(page: number): void {
+  //   if (page >= 1 && page <= this.totalPages) {
+  //     this.currentPage = page;
+  //   }
+  // }
+  
+  // getPages(): number[] {
+  //   const pages: number[] = [];
+  //   const maxPages = 5; // Show max 5 page numbers in the pagination
+  //   
+  //   if (this.totalPages <= maxPages) {
+  //     // If total pages are less than max pages, show all
+  //     for (let i = 1; i <= this.totalPages; i++) {
+  //       pages.push(i);
+  //     }
+  //   } else {
+  //     // Always include first page
+  //     pages.push(1);
+  //     
+  //     // Calculate start and end of the middle section
+  //     let start = Math.max(2, this.currentPage - 1);
+  //     let end = Math.min(this.totalPages - 1, this.currentPage + 1);
+  //     
+  //     // Adjust if we're near the start or end
+  //     if (this.currentPage <= 3) {
+  //       end = 3;
+  //     } else if (this.currentPage >= this.totalPages - 2) {
+  //       start = this.totalPages - 2;
+  //     }
+  //     
+  //     // Add ellipsis if needed after first page
+  //     if (start > 2) {
+  //       pages.push(-1); // -1 represents ellipsis
+  //     }
+  //     
+  //     // Add middle pages
+  //     for (let i = start; i <= end; i++) {
+  //       if (i > 1 && i < this.totalPages) {
+  //         pages.push(i);
+  //       }
+  //     }
+  //     
+  //     // Add ellipsis if needed before last page
+  //     if (end < this.totalPages - 1) {
+  //       pages.push(-1); // -1 represents ellipsis
+  //     }
+  //     
+  //     // Always include last page
+  //     if (this.totalPages > 1) {
+  //       pages.push(this.totalPages);
+  //     }
+  //   }
+  //   
+  //   return pages;
+  // }
 
   viewEmployeeDetails(employee: Employee): void {
     if (employee && employee.empId) {
       // Navigate to the leave allocation details page with the employee ID
       this.router.navigate(['/leave-allocation-details', employee.empId]);
     }
+  }
+
+  initializeColumnDefs(): void {
+    this.columnDefs = [
+      {
+        headerName: 'Employee Code',
+        field: 'empCode',
+        sortable: true,
+        filter: true,
+        width: 150
+      },
+      {
+        headerName: 'Employee Name',
+        valueGetter: (params) => this.getFullName(params.data),
+        sortable: true,
+        filter: true,
+        flex: 1,
+        minWidth: 200
+      },
+      {
+        headerName: 'Branch',
+        field: 'branchName',
+        sortable: true,
+        filter: true,
+        width: 150
+      },
+      {
+        headerName: 'Department',
+        field: 'departmentName',
+        sortable: true,
+        filter: true,
+        width: 180
+      },
+      {
+        headerName: 'Organization',
+        field: 'organizationName',
+        sortable: true,
+        filter: true,
+        width: 200
+      },
+      {
+        headerName: 'Actions',
+        field: 'actions',
+        sortable: false,
+        filter: false,
+        width: 100,
+        pinned: 'right',
+        cellRenderer: (params: any) => {
+          return `
+            <div class="action-buttons">
+              <button class="btn btn-sm btn-primary edit-btn" 
+                      data-action="view" 
+                      data-id="${params.data.empId}" 
+                      title="View Details">
+                <i class="bi bi-eye"></i>
+              </button>
+            </div>
+          `;
+        }
+      }
+    ];
   }
 }

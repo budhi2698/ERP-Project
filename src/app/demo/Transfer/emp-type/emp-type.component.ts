@@ -8,6 +8,8 @@ import { HttpClient } from '@angular/common/http';
 import { EmployeeTransferService } from '../../../services/employee-transfer.service';
 import { environment } from '../../../../environments/environment';
 import Swal from 'sweetalert2';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
 
 interface Transfer {
   id?: string;
@@ -45,7 +47,8 @@ interface TransferType {
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
-    NgbModule
+    NgbModule,
+    AgGridModule // Add AgGridModule here
   ],
   templateUrl: './emp-type.component.html',
   styleUrls: ['./emp-type.component.scss']
@@ -110,6 +113,26 @@ export class EmpTypeComponent implements OnInit {
   @ViewChild('viewTransferModal') private viewTransferModalRef!: TemplateRef<any>;
   private modalRef: any;
 
+  // AG Grid properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  rowData: TransferType[] = [];
+  columnDefs: ColDef[] = [];
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true,
+  };
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event),
+  };
+
   constructor(
     private fb: FormBuilder,
     private modalService: NgbModal,
@@ -146,6 +169,128 @@ export class EmpTypeComponent implements OnInit {
   ngOnInit(): void {
     this.loadTransferTypes();
     this.loadOrganizations();
+    this.setupColumnDefs();
+  }
+
+  private setupColumnDefs(): void {
+    this.columnDefs = [
+      {
+        headerName: 'Transfer Name',
+        field: 'transferName',
+        sortable: true,
+        filter: true,
+        flex: 1,
+        minWidth: 180,
+      },
+      {
+        headerName: 'Code',
+        field: 'transferCode',
+        sortable: true,
+        filter: true,
+        width: 120,
+        cellRenderer: (params: any) => {
+          return `<span class="badge bg-primary">${params.value || 'N/A'}</span>`;
+        },
+      },
+      {
+        headerName: 'Category',
+        field: 'category',
+        sortable: true,
+        filter: true,
+        width: 150,
+        cellRenderer: (params: any) => {
+          return `<span class="badge bg-secondary">${params.value || 'N/A'}</span>`;
+        },
+      },
+      {
+        headerName: 'Created Date',
+        field: 'createdDate',
+        sortable: true,
+        filter: true,
+        width: 150,
+        cellRenderer: (params: any) => {
+          return this.formatDateForTableCell(params.value);
+        },
+      },
+      {
+        headerName: 'Requires Consent',
+        field: 'requiresConsent',
+        sortable: true,
+        filter: true,
+        width: 150,
+        cellRenderer: (params: any) => {
+          const isRequired = params.value;
+          const badgeClass = isRequired ? 'bg-success' : 'bg-secondary';
+          const text = isRequired ? 'Yes' : 'No';
+          return `<span class="badge ${badgeClass}">${text}</span>`;
+        },
+      },
+      {
+        headerName: 'Has Probation',
+        field: 'hasProbation',
+        sortable: true,
+        filter: true,
+        width: 130,
+        cellRenderer: (params: any) => {
+          const hasProbation = params.value;
+          const badgeClass = hasProbation ? 'bg-info' : 'bg-secondary';
+          const text = hasProbation ? 'Yes' : 'No';
+          return `<span class="badge ${badgeClass}">${text}</span>`;
+        },
+      },
+      {
+        headerName: 'Actions',
+        field: 'actions',
+        sortable: false,
+        filter: false,
+        width: 120,
+        pinned: 'right',
+        cellRenderer: (params: any) => {
+          return `
+            <div class="action-buttons">
+              <button class="btn btn-sm btn-outline-primary me-1" data-action="edit" data-id="${params.data.transferTypeId}" title="Edit">
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${params.data.transferTypeId}" title="Delete">
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+          `;
+        },
+      },
+    ];
+  }
+
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.updateRowData();
+  }
+
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      const id = actionButton.getAttribute('data-id');
+
+      if (id) {
+        const transferType = this.transferTypes.find(t => t.transferTypeId === id);
+        if (transferType) {
+          if (action === 'edit') {
+            this.editTransferType(transferType);
+          } else if (action === 'delete') {
+            this.deleteTransferType(transferType.transferTypeId);
+          }
+        }
+      }
+    }
+  }
+
+  private formatDateForTableCell(dateString: string): string {
+    if (!dateString) return 'N/A';
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
   openTransferModal(): void {
@@ -280,7 +425,7 @@ export class EmpTypeComponent implements OnInit {
       }
     ];
     this.filteredTransfers = [...this.transfers];
-    this.updatePaginationTransfer();
+    // Removed this.updatePaginationTransfer();
   }
 
   loadTransferTypes(): void {
@@ -305,7 +450,7 @@ export class EmpTypeComponent implements OnInit {
         
         this.transferTypes = transferTypes;
         this.filteredTransferTypes = [...this.transferTypes];
-        this.updatePagination();
+        this.updateRowData(); // Update row data for ag-grid
         this.isLoading = false;
       },
       error: (error) => {
@@ -318,9 +463,14 @@ export class EmpTypeComponent implements OnInit {
       }
     });
   }
-  
 
-  
+  updateRowData(): void {
+    this.rowData = this.filteredTransferTypes; // Use filteredTransferTypes as the source for rowData
+    if (this.gridApi) {
+      this.gridApi.setGridOption('rowData', this.rowData);
+    }
+  }
+
   saveTransferType(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -460,7 +610,7 @@ export class EmpTypeComponent implements OnInit {
   applySearch(): void {
     if (!this.searchQueryTransfer.trim()) {
       this.filteredTransfers = [...this.transfers];
-      this.updatePaginationTransfer();
+      // Removed this.updatePaginationTransfer();
       return;
     }
 
@@ -474,71 +624,18 @@ export class EmpTypeComponent implements OnInit {
     );
 
     this.currentPageTransfer = 1;
-    this.updatePaginationTransfer();
+    // Removed this.updatePaginationTransfer();
   }
 
   applySearchTransferType(): void {
-    if (!this.searchQuery.trim()) {
-      this.filteredTransferTypes = [...this.transferTypes];
-    } else {
-      const query = this.searchQuery.toLowerCase().trim();
-      this.filteredTransferTypes = this.transferTypes.filter(type =>
-        type.transferName.toLowerCase().includes(query) ||
-        type.transferCode.toLowerCase().includes(query) ||
-        type.category.toLowerCase().includes(query)
-      );
-    }
-    this.currentPage = 1;
-    this.updatePagination();
-  }
-
-  updatePaginationTransfer(): void {
-    this.totalItems = this.filteredTransfers.length;
-    this.totalPagesTransfer = Math.ceil(this.totalItems / this.itemsPerPageTransfer);
-    this.pages = Array.from({ length: this.totalPagesTransfer }, (_, i) => i + 1);
-    
-    // Reset to first page if current page is out of bounds
-    if (this.currentPageTransfer > this.totalPagesTransfer && this.totalPagesTransfer > 0) {
-      this.currentPageTransfer = 1;
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
     }
   }
 
-  updatePagination(): void {
-    this.totalItems = this.filteredTransferTypes.length;
-    this.totalPages = Math.ceil(this.totalItems / this.itemsPerPage);
-    this.pages = Array.from({ length: this.totalPages }, (_, i) => i + 1);
-    
-    // Reset to first page if current page is out of bounds
-    if (this.currentPage > this.totalPages && this.totalPages > 0) {
-      this.currentPage = 1;
-    }
-  }
-
-  get paginatedTransfers(): Transfer[] {
-    if (!this.filteredTransfers.length) return [];
-    
-    const startIndex = (this.currentPageTransfer - 1) * this.itemsPerPageTransfer;
-    return this.filteredTransfers.slice(startIndex, startIndex + this.itemsPerPageTransfer);
-  }
-
-  get paginatedTransferTypes(): TransferType[] {
-    if (!this.filteredTransferTypes.length) return [];
-    
-    const startIndex = (this.currentPage - 1) * this.itemsPerPage;
-    return this.filteredTransferTypes.slice(startIndex, startIndex + this.itemsPerPage);
-  }
-
-  onPageChange(page: number): void {
-    if (page >= 1 && page <= this.totalPagesTransfer) {
-      this.currentPageTransfer = page;
-    }
-  }
-
-  onPageChangeTransferType(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-    }
-  }
+  // Removed updatePaginationTransfer and updatePagination
+  // Removed paginatedTransfers and paginatedTransferTypes getters
+  // Removed onPageChange and onPageChangeTransferType methods
 
   openAddModal(): void {
     this.isEditMode = false;
@@ -611,7 +708,7 @@ export class EmpTypeComponent implements OnInit {
     }
 
     this.filteredTransfers = [...this.transfers];
-    this.updatePagination();
+    // Removed this.updatePagination();
     this.modalRef.close();
   }
 
@@ -637,7 +734,7 @@ export class EmpTypeComponent implements OnInit {
     if (index !== -1) {
       this.transfers.splice(index, 1);
       this.filteredTransfers = this.filteredTransfers.filter(t => t.id !== id);
-      this.updatePagination();
+      // Removed this.updatePagination();
       this.showSuccess('Transfer deleted successfully');
     }
   }

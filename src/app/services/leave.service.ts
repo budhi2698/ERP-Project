@@ -81,9 +81,6 @@ export class LeaveService {
 
   private getHeaders(): HttpHeaders {
     const token = this.authService?.getToken();
-    if (!token) {
-      console.warn('No authentication token found');
-    }
     return new HttpHeaders({
       'Content-Type': 'application/json',
       'Accept': 'application/json',
@@ -182,10 +179,8 @@ export class LeaveService {
 
   getAllEmployees(): Observable<Employee[]> {
     const endpoint = `${this.apiUrl}/api/v1/employees`;
-    console.log('Fetching employees from:', endpoint);
     
     return this.http.get<any[]>(endpoint, { headers: this.getHeaders() }).pipe(
-      tap(response => console.log('Employees API response:', response)),
       catchError(error => {
         console.error('Error fetching employees:', error);
         return throwError(() => new Error('Failed to fetch employees'));

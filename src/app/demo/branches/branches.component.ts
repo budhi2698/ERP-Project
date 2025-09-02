@@ -1,5 +1,5 @@
 // branch.component.ts
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild, TemplateRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { NgbModal, NgbModule } from '@ng-bootstrap/ng-bootstrap';
@@ -9,6 +9,13 @@ import { HttpClientModule } from '@angular/common/http';
 import { RouterModule } from '@angular/router';
 import Swal from 'sweetalert2';
 import { OrganizationService, Organization } from '../../services/organization.service';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
+import { ModuleRegistry, AllCommunityModule } from 'ag-grid-community';
+
+
+// Register AG Grid modules
+// ModuleRegistry.registerModules([AllCommunityModule]); // Removed as it's globally registered
 
 
 @Component({
@@ -20,7 +27,8 @@ import { OrganizationService, Organization } from '../../services/organization.s
     NgbModule,
     HttpClientModule,
     FormsModule,
-    RouterModule
+    RouterModule,
+    AgGridModule
   ],
   providers: [BranchesService],
   templateUrl: './branches.component.html',
@@ -51,14 +59,39 @@ export class BranchesComponent implements OnInit {
   // Search term
   searchTerm = '';
 
-  // Pagination
-  currentPage = 1;
-  itemsPerPage = 10;
+  // Pagination - to be removed, AG Grid will handle this
+  // currentPage = 1;
+  // itemsPerPage = 10;
 
   currentBranchId: string | null = null;
   currentOrganizationName: string = '';
-  modalRef: any;
+  modalRef: any; // This will hold the NgbModalRef
   branchForm: FormGroup;
+
+  // AG Grid properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  @ViewChild('branchModal') branchModalRef!: TemplateRef<any>; // Add ViewChild for the modal template
+
+  rowData: Branch[] = [];
+  columnDefs: ColDef[] = [];
+  
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+  
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event)
+  };
 
   constructor(
     private fb: FormBuilder,
@@ -85,6 +118,7 @@ export class BranchesComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.initializeColumnDefs();
     this.loadOrganizations();
     this.loadBranches();
   }
@@ -160,7 +194,13 @@ export class BranchesComponent implements OnInit {
   }
 
   applyFilters(): void {
-    this.filteredBranches = this.branches.filter(branch => {
+    if (!this.gridApi) return;
+
+    // Apply quick filter for search term
+    this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+
+    // For other filters, re-filter the original data and set it as new rowData
+    let filteredData = this.branches.filter(branch => {
       const matchesDzongkhag = this.filterOptions.selectedDzongkhags.size === 0 ||
                              (branch.dzongkhag && this.filterOptions.selectedDzongkhags.has(branch.dzongkhag));
 
@@ -170,31 +210,27 @@ export class BranchesComponent implements OnInit {
       const matchesStatus = this.filterOptions.selectedStatuses.size === 0 ||
                           (this.filterOptions.selectedStatuses.has(branch.operationalStatus ? 'Active' : 'Inactive'));
 
-      const matchesSearch = !this.searchTerm ||
-                          (branch.branchName && branch.branchName.toLowerCase().includes(this.searchTerm.toLowerCase())) ||
-                          (branch.branchCode && branch.branchCode.toLowerCase().includes(this.searchTerm.toLowerCase())) ||
-                          (branch.organizationName && branch.organizationName.toLowerCase().includes(this.searchTerm.toLowerCase()));
-
-      return matchesDzongkhag && matchesThromde && matchesStatus && matchesSearch;
+      return matchesDzongkhag && matchesThromde && matchesStatus;
     });
+    this.rowData = filteredData; // Update rowData with filtered data before quick filter
 
-    this.currentPage = 1;
+    // Removed manual pagination logic
+    // this.currentPage = 1;
   }
 
-  get totalPages(): number {
-    return Math.ceil(this.filteredBranches.length / this.itemsPerPage);
-  }
-
-  get paginatedBranches(): Branch[] {
-    const startIndex = (this.currentPage - 1) * this.itemsPerPage;
-    return this.filteredBranches.slice(startIndex, startIndex + this.itemsPerPage);
-  }
-
-  changePage(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-    }
-  }
+  // Removed manual pagination properties and methods
+  // get totalPages(): number {
+  //   return Math.ceil(this.filteredBranches.length / this.itemsPerPage);
+  // }
+  // get paginatedBranches(): Branch[] {
+  //   const startIndex = (this.currentPage - 1) * this.itemsPerPage;
+  //   return this.filteredBranches.slice(startIndex, startIndex + this.itemsPerPage);
+  // }
+  // changePage(page: number): void {
+  //   if (page >= 1 && page <= this.totalPages) {
+  //     this.currentPage = page;
+  //   }
+  // }
 
   private loadBranches(): void {
     this.isLoading = true;
@@ -203,11 +239,12 @@ export class BranchesComponent implements OnInit {
       .subscribe({
         next: (branches) => {
           this.branches = branches;
-          this.filteredBranches = [...branches];
+          this.rowData = [...branches]; // Set rowData for AG Grid
+          this.applyFilters(); // Apply filters initially after data is loaded
         },
         error: (error) => {
           this.branches = [];
-          this.filteredBranches = [];
+          this.rowData = []; // Set rowData for AG Grid
           Swal.fire({
             icon: 'error',
             title: 'Error',
@@ -247,7 +284,7 @@ export class BranchesComponent implements OnInit {
     return code;
   }
 
-  openAddModal(modal: any): void {
+  openAddModal(modal: TemplateRef<any>): void {
     this.isEditing = false;
     this.currentBranchId = null;
     this.branchForm.reset({ operationalStatus: true });
@@ -285,7 +322,7 @@ export class BranchesComponent implements OnInit {
     }
   }
 
-  openEditModal(modal: any, branch: Branch): void {
+  openEditModal(branch: Branch): void {
     this.isEditing = true;
     this.currentBranchId = branch.branchId;
     this.currentOrganizationName = branch.organizationName || '';
@@ -319,7 +356,7 @@ export class BranchesComponent implements OnInit {
       }
     });
     
-    this.modalRef = this.modalService.open(modal, { 
+    this.modalRef = this.modalService.open(this.branchModalRef, { 
       centered: true,
       size: 'lg',
       backdrop: 'static',
@@ -450,5 +487,111 @@ export class BranchesComponent implements OnInit {
         });
       }
     });
+  }
+  
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.rowData = this.branches; // Set initial rowData
+  }
+
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+    const branch = event.data as Branch;
+    
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      
+      if (action === 'view') {
+        this.viewBranch(branch);
+      } else if (action === 'edit') {
+        this.openEditModal(branch);
+      } else if (action === 'delete') {
+        this.deleteBranch(branch);
+      }
+    }
+  }
+
+  initializeColumnDefs(): void {
+    this.columnDefs = [
+      {
+        headerName: 'Branch Name',
+        field: 'branchName',
+        sortable: true,
+        filter: true,
+        flex: 1,
+        minWidth: 180
+      },
+      {
+        headerName: 'Branch Code',
+        field: 'branchCode',
+        sortable: true,
+        filter: true,
+        width: 130
+      },
+      {
+        headerName: 'Organization',
+        field: 'organizationName',
+        sortable: true,
+        filter: true,
+        width: 180
+      },
+      {
+        headerName: 'Dzongkhag',
+        field: 'dzongkhag',
+        sortable: true,
+        filter: true,
+        width: 150
+      },
+      {
+        headerName: 'Thromde',
+        field: 'thromde',
+        sortable: true,
+        filter: true,
+        width: 150
+      },
+      {
+        headerName: 'Status',
+        field: 'operationalStatus',
+        sortable: true,
+        filter: true,
+        width: 100,
+        cellRenderer: (params: any) => {
+          const status = params.value;
+          const badgeClass = status ? 'bg-success' : 'bg-secondary';
+          const text = status ? 'Active' : 'Inactive';
+          return `<span class="badge ${badgeClass}">${text}</span>`;
+        }
+      },
+      {
+        headerName: 'Actions',
+        field: 'actions',
+        sortable: false,
+        filter: false,
+        width: 150,
+        pinned: 'right',
+        cellRenderer: (params: any) => {
+          return `
+            <div class="action-buttons">
+              <button class="btn btn-sm btn-primary edit-btn" 
+                      data-action="view" 
+                      title="View Details">
+                <i class="bi bi-eye"></i>
+              </button>
+              <button class="btn btn-sm btn-info edit-btn" 
+                      data-action="edit" 
+                      title="Edit Branch">
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button class="btn btn-sm btn-danger delete-btn" 
+                      data-action="delete" 
+                      title="Delete Branch">
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+          `;
+        }
+      }
+    ];
   }
 }

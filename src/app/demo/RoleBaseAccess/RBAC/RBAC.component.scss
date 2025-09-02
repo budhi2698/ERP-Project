@@ -43,13 +43,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 20px;
+  padding: 26px 36px; /* Increased vertical and horizontal padding significantly */
   border: none;
   border-radius: 8px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  font-size: 14px;
+  font-size: 20px;   /* Increased font size significantly */
+  min-width: 160px;  /* Increased minimum width significantly */
   text-decoration: none;
 }
 

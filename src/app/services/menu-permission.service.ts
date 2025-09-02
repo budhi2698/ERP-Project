@@ -166,6 +166,14 @@ export class MenuPermissionService {
   }
 
   /**
+   * Hard delete a menu permission (permanently)
+   * @param permissionId The ID of the permission to hard delete
+   */
+  deleteMenuPermissionHard(permissionId: string): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/${permissionId}/hard`);
+  }
+
+  /**
    * Toggle the active status of a permission
    * @param permissionId The ID of the permission to toggle
    * @param isActive The new active status

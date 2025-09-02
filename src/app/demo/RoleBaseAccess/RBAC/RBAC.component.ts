@@ -202,7 +202,9 @@ export class RBACComponent implements OnInit {
 
   private updateGroupAccess(group: PermissionGroup) {
     if (group.permissions) {
+      // Fix: Check if any permission is true to determine hasAccess
       group.hasAccess = Object.values(group.permissions).some(permission => permission === true);
+      group.selected = group.hasAccess; // Update selected based on hasAccess
     }
     
     // Update the permissionGroups signal to reflect changes
@@ -215,7 +217,9 @@ export class RBACComponent implements OnInit {
   }
 
   private updateSubGroupAccess(subGroup: PermissionSubGroup) {
+    // Fix: Check if any permission is true to determine hasAccess
     subGroup.hasAccess = Object.values(subGroup.permissions).some(permission => permission === true);
+    subGroup.selected = subGroup.hasAccess; // Update selected based on hasAccess
     
     // Update the parent group's hasAccess status
     const groups = this.permissionGroups();
@@ -224,7 +228,9 @@ export class RBACComponent implements OnInit {
       const subGroupIndex = parentGroup.subGroups.findIndex(sg => sg.id === subGroup.id);
       if (subGroupIndex !== -1) {
         parentGroup.subGroups[subGroupIndex] = subGroup;
+        // Fix: Parent group has access if ANY subgroup has access
         parentGroup.hasAccess = parentGroup.subGroups.some(sg => sg.hasAccess);
+        parentGroup.selected = parentGroup.hasAccess;
         this.permissionGroups.set([...groups]);
       }
     }
@@ -304,7 +310,7 @@ export class RBACComponent implements OnInit {
                       // Find existing subGroup if it exists
                       const existingSubGroup = existingGroup?.subGroups?.find(sg => sg.id === child.menuId);
                       
-                      return {
+                      const subGroup: PermissionSubGroup = {
                         id: child.menuId,
                         name: child.menuName,
                         selected: existingSubGroup?.selected || false,
@@ -315,9 +321,13 @@ export class RBACComponent implements OnInit {
                           delete: existingSubGroup?.permissions.delete || false,
                           export: existingSubGroup?.permissions.export || false,
                           approve: existingSubGroup?.permissions.approve || false
-                        },
-                        hasAccess: existingSubGroup?.hasAccess || false
+                        }
                       };
+                      
+                      // Fix: Update hasAccess based on permissions
+                      subGroup.hasAccess = Object.values(subGroup.permissions).some(p => p === true);
+                      
+                      return subGroup;
                     })
                 : undefined,
               permissions: !menu.children 
@@ -330,8 +340,16 @@ export class RBACComponent implements OnInit {
                     approve: existingGroup?.permissions?.approve || false
                   } 
                 : undefined,
-              hasAccess: existingGroup?.hasAccess || false
             };
+            
+            // Fix: Update hasAccess based on permissions or subgroups
+            if (group.permissions) {
+              group.hasAccess = Object.values(group.permissions).some(p => p === true);
+            } else if (group.subGroups) {
+              group.hasAccess = group.subGroups.some(sg => sg.hasAccess);
+            } else {
+              group.hasAccess = false;
+            }
             
             return group;
           });
@@ -413,8 +431,9 @@ export class RBACComponent implements OnInit {
                     }
                   };
                   
-                  // Set hasAccess for subgroup
+                  // Set hasAccess for subgroup based on actual permissions
                   subGroup.hasAccess = Object.values(subGroup.permissions).some(permission => permission === true);
+                  subGroup.selected = subGroup.hasAccess;
                   
                   return subGroup;
                 })
@@ -429,12 +448,16 @@ export class RBACComponent implements OnInit {
           } : undefined
         };
         
-        // Set hasAccess for group
+        // Set hasAccess for group based on actual permissions or subgroups
         if (group.permissions) {
           group.hasAccess = Object.values(group.permissions).some(permission => permission === true);
         } else if (group.subGroups) {
           group.hasAccess = group.subGroups.some(subGroup => subGroup.hasAccess);
+        } else {
+          group.hasAccess = false;
         }
+        
+        group.selected = group.hasAccess;
         
         return group;
       }) as PermissionGroup[];
@@ -516,6 +539,8 @@ export class RBACComponent implements OnInit {
               approve: true
             };
             group.hasAccess = true;
+            group.selected = true;
+            this.selectedMenuIds.push(group.id);
           }
           
           if (group.subGroups) {
@@ -530,8 +555,13 @@ export class RBACComponent implements OnInit {
               };
               subGroup.selected = true;
               subGroup.hasAccess = true;
+              this.selectedMenuIds.push(subGroup.id);
             });
             group.hasAccess = true;
+            group.selected = true;
+            if (!this.selectedMenuIds.includes(group.id)) {
+              this.selectedMenuIds.push(group.id);
+            }
           }
         });
       } else if (roleUpper.includes('EMPLOYEE')) {
@@ -673,6 +703,10 @@ export class RBACComponent implements OnInit {
               
               if (!groupName.includes('access control')) {
                 group.hasAccess = true;
+                group.selected = true;
+                if (!this.selectedMenuIds.includes(group.id)) {
+                  this.selectedMenuIds.push(group.id);
+                }
               }
             }
           }
@@ -820,6 +854,7 @@ export class RBACComponent implements OnInit {
     const newActionsNorm = normalize(actionNames);
     const oldActionsNorm = normalize(existingPermission?.actionNames);
     
+    // Fix: Build permission data with proper structure
     const permissionData = {
       userId: this.userId,
       menuId: menuId,
@@ -832,44 +867,47 @@ export class RBACComponent implements OnInit {
       grantedDate: existingPermission ? existingPermission.grantedDate : new Date().toISOString(),
       expiryDate: this.formatDateTime(this.expiryDate, this.expiryTime),
       reason: 'Updated via RBAC interface',
-      isActive: this.isActive,
+      isActive: actionNames.length > 0 ? this.isActive : false, // Fix: Set isActive to false if no permissions
       createdBy: this.currentUser.userId,
       updatedBy: this.currentUser.userId
     };
 
-    if (actionNames.length === 0 && !existingPermission) {
-      return;
-    }
-    
-    if (actionNames.length > 0) {
-      if (existingPermission && existingPermission.permissionId) {
-        const isUnchanged = newActionsNorm.length === oldActionsNorm.length &&
-          newActionsNorm.every((v, i) => v === oldActionsNorm[i]);
-        if (isUnchanged) {
-          return;
-        }
+    // Fix: Handle different scenarios properly
+    if (existingPermission && existingPermission.permissionId) {
+      // Permission exists - always use UPDATE (PUT)
+      if (actionNames.length === 0) {
+        // All actions unselected for an existing permission, hard delete
         saveOperations.push(
-          this.menuPermissionService.updateMenuPermission(
-            existingPermission.permissionId,
-            permissionData
-          )
+          this.menuPermissionService.deleteMenuPermissionHard(existingPermission.permissionId)
         );
       } else {
-        saveOperations.push(
-          this.menuPermissionService.createMenuPermission(permissionData)
-        );
+        const isUnchanged = newActionsNorm.length === oldActionsNorm.length &&
+          newActionsNorm.every((v, i) => v === oldActionsNorm[i]);
+        
+        if (!isUnchanged) {
+          saveOperations.push(
+            this.menuPermissionService.updateMenuPermission(
+              existingPermission.permissionId,
+              permissionData
+            )
+          );
+        }
       }
-    } else if (existingPermission && existingPermission.permissionId) {
+    } else if (actionNames.length > 0) {
+      // No existing permission but has new permissions - CREATE (POST)
+      console.log(`Creating new permission for menuId: ${menuId}`, {
+        actionNames,
+        userId: this.userId
+      });
+      
       saveOperations.push(
-        this.menuPermissionService.updateMenuPermission(
-          existingPermission.permissionId,
-          { 
-            ...permissionData,
-            actionNames: [],
-            isActive: false 
-          }
-        )
+        this.menuPermissionService.createMenuPermission({
+          ...permissionData,
+          permissionType: 'GRANT'
+        })
       );
     }
+    
+    // Fix: Don't create empty permissions for non-existing ones
   }
 }
