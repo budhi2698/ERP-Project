@@ -10,7 +10,8 @@ import Swal from 'sweetalert2';
 import { EmployeeTransferService, EmployeeTransfer, TransferType, EmployeeProfile } from '../../../services/employee-transfer.service';
 import { DepartmentService, Department } from '../../../services/department.service';
 import { AuthService } from '../../../core/services/auth.service';
-
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
 
 // Using the EmployeeTransfer interface from the service
 
@@ -22,7 +23,8 @@ import { AuthService } from '../../../core/services/auth.service';
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
-    NgbModule
+    NgbModule,
+    AgGridModule
   ],
   templateUrl: './emp-transfer.component.html',
   styleUrls: ['./emp-transfer.component.scss']
@@ -32,6 +34,26 @@ export class EmpTransferComponent implements OnInit, OnDestroy {
   @ViewChild('transferModal') private transferModalRef!: TemplateRef<any>;
   @ViewChild('viewTransferModal') private viewTransferModalRef!: TemplateRef<any>;
   private modalRef: any;
+  
+  // AG Grid properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  rowData: EmployeeTransfer[] = [];
+  columnDefs: ColDef[] = [];
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true,
+  };
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event),
+  };
   
   // Department management
   private departmentSub: Subscription | null = null;
@@ -69,13 +91,21 @@ export class EmpTransferComponent implements OnInit, OnDestroy {
   errorMessage = '';
   
   // Status options
-  transferStatuses = [
+  private allStatuses = [
     'Pending',
     'Approved',
     'Rejected',
     'Completed',
     'Cancelled'
   ];
+
+  // Get status options based on form mode
+  getStatusOptions() {
+    if (this.isEditMode) {
+      return this.allStatuses.filter(status => status !== 'Pending');
+    }
+    return ['Pending'];
+  }
   
   // Get array of transfer type entries for template
   get transferTypeOptions(): {id: string, name: string}[] {
@@ -387,6 +417,7 @@ export class EmpTransferComponent implements OnInit, OnDestroy {
     this.loadEmployees();
     this.loadAllTransferTypes();
     this.loadTransfers();
+    this.setupColumnDefs();
     
     // Set up department change subscription
     this.form.get('toDeptId')?.valueChanges.subscribe(deptId => {
@@ -686,9 +717,9 @@ export class EmpTransferComponent implements OnInit, OnDestroy {
               uniqueEmpIds.length > 0 ? this.loadEmployeeNames(uniqueEmpIds) : Promise.resolve()
             ]);
             
-            // Update filtered transfers and pagination
+            // Update filtered transfers and rowData for ag-grid
             this.filteredTransfers = [...this.transfers];
-            this.updatePagination();
+            this.updateRowData(); // Update ag-grid rowData
             
           } catch (error) {
             console.error('Error processing transfer data:', error);
@@ -819,25 +850,25 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
   private initForm(): FormGroup {
     return this.fb.group({
       // Employee and transfer type
-      empId: [''],
-      transferTypeId: [null],
+      empId: ['', Validators.required],
+      transferTypeId: [null, Validators.required],
       
-      // From department details
-      fromDeptId: [{value: '', disabled: true}],
-      fromBranchId: [{value: '', disabled: true}],
-      fromPositionId: [{value: '', disabled: true}],
-      fromManagerId: [{value: '', disabled: true}],
+      // From department details - these will be auto-filled when employee is selected
+      fromDeptId: [''],  // Removed required as it will be auto-filled
+      fromBranchId: [''], // Removed required as it will be auto-filled
+      fromPositionId: [''],
+      fromManagerId: [''],
       
       // To department details
-      toDeptId: [null],
-      toBranchId: [{value: '', disabled: true}],
-      toPositionId: [{value: '', disabled: false}],
-      toManagerId: [{value: '', disabled: true}],
+      toDeptId: [null, Validators.required],
+      toBranchId: [''],
+      toPositionId: [''],
+      toManagerId: [''],
       
       // Transfer details
-      transferReason: [''],
-      effectiveDate: [null],
-      transferStatus: [null],
+      transferReason: ['', Validators.required],
+      effectiveDate: [null, Validators.required],
+      transferStatus: ['Pending', Validators.required],
       
       // Other fields
       isTemporary: [false],
@@ -870,20 +901,142 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
     return null;
   }
 
-  applySearch(): void {
-    if (!this.searchQuery) {
-      this.filteredTransfers = [...this.transfers];
-      return;
-    }
+  private setupColumnDefs(): void {
+    this.columnDefs = [
+      {
+        headerName: 'Employee Name',
+        field: 'empId',
+        sortable: true,
+        filter: true,
+        valueGetter: (params) => this.getEmployeeName(params.data.empId),
+        flex: 1,
+        minWidth: 150,
+      },
+      {
+        headerName: 'From Department',
+        field: 'fromDeptId',
+        sortable: true,
+        filter: true,
+        valueGetter: (params) => this.getDepartmentName(params.data.fromDeptId),
+        minWidth: 150,
+      },
+      {
+        headerName: 'To Department',
+        field: 'toDeptId',
+        sortable: true,
+        filter: true,
+        valueGetter: (params) => this.getDepartmentName(params.data.toDeptId),
+        minWidth: 150,
+      },
+      {
+        headerName: 'Effective Date',
+        field: 'effectiveDate',
+        sortable: true,
+        filter: true,
+        valueFormatter: (params) => this.formatDateForTableCell(params.value),
+        width: 140,
+      },
+      {
+        headerName: 'Type',
+        field: 'transferTypeId',
+        sortable: true,
+        filter: true,
+        valueGetter: (params) => this.getTransferTypeName(params.data.transferTypeId),
+        width: 120,
+      },
+      {
+        headerName: 'Status',
+        field: 'transferStatus',
+        sortable: true,
+        filter: true,
+        width: 120,
+        cellRenderer: (params: any) => {
+          const status = params.value || 'Pending';
+          const badgeClass = this.getStatusBadgeClass(status);
+          return `<span class="badge ${badgeClass}">${status}</span>`;
+        },
+      },
+      {
+        headerName: 'Approved By',
+        field: 'approvedBy',
+        sortable: true,
+        filter: true,
+        valueGetter: (params) => params.data.approvedBy ? this.getEmployeeName(params.data.approvedBy) : 'N/A',
+        minWidth: 150,
+      },
+      {
+        headerName: 'Actions',
+        field: 'actions',
+        sortable: false,
+        filter: false,
+        width: 130,
+        pinned: 'right',
+        cellRenderer: (params: any) => {
+          const transfer = params.data;
+          const isDisabled = transfer.transferStatus === 'Completed' || transfer.transferStatus === 'Approved';
+          return `
+            <div class="action-buttons">
+              <button class="btn btn-sm btn-info view-btn" data-action="view" data-transfer-id="${transfer.transferId}" title="View">
+                <i class="bi bi-eye"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-primary edit-btn" data-action="edit" data-transfer-id="${transfer.transferId}" title="Edit" ${isDisabled ? 'disabled' : ''}>
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-danger delete-btn" data-action="delete" data-transfer-id="${transfer.transferId}" title="Delete" ${isDisabled ? 'disabled' : ''}>
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+          `;
+        },
+      },
+    ];
+  }
 
-    const query = this.searchQuery.toLowerCase();
-    this.filteredTransfers = this.transfers.filter(transfer => 
-      (transfer.empId && transfer.empId.toLowerCase().includes(query)) ||
-      (transfer.fromDeptId && transfer.fromDeptId.toLowerCase().includes(query)) ||
-      (transfer.toDeptId && transfer.toDeptId.toLowerCase().includes(query)) ||
-      (transfer.transferReason && transfer.transferReason.toLowerCase().includes(query)) ||
-      (transfer.transferStatus && transfer.transferStatus.toLowerCase().includes(query))
-    );
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.updateRowData(); // Initial load of data into the grid
+  }
+
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      const transferId = actionButton.getAttribute('data-transfer-id');
+
+      if (transferId) {
+        const transfer = this.transfers.find(t => t.transferId === transferId);
+        if (transfer) {
+          if (action === 'view') {
+            this.openViewModal(transfer);
+          } else if (action === 'edit') {
+            this.openEditModal(transfer);
+          } else if (action === 'delete') {
+            this.confirmDelete(transfer);
+          }
+        }
+      }
+    }
+  }
+
+  private formatDateForTableCell(dateString: string | Date | undefined): string {
+    if (!dateString) return 'N/A';
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+
+  applySearch(): void {
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
+    }
+  }
+
+  updateRowData(): void {
+    this.rowData = this.filteredTransfers; // Use filteredTransfers as the source for rowData
+    if (this.gridApi) {
+      this.gridApi.setGridOption('rowData', this.rowData);
+    }
   }
 
   updatePagination(): void {
@@ -976,17 +1129,27 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
     // Mark all fields as touched to show validation messages
     this.markFormGroupTouched(this.form);
     
-    // Check if form is valid
-    if (this.form.invalid) {
+    // Check if required fields are filled
+    const requiredFields = ['empId', 'transferTypeId', 'toDeptId', 'transferReason', 'effectiveDate'];
+    const hasEmptyField = requiredFields.some(field => {
+      const value = this.form.get(field)?.value;
+      return value === null || value === undefined || value === '';
+    });
+    
+    if (hasEmptyField) {
       this.showError('Please fill in all required fields');
       return;
     }
     
-    // Check if all required fields are filled
-    if (!this.areRequiredFieldsFilled()) {
-      this.showError('Please fill in all required fields');
-      return;
-    }
+    // Prepare form data for submission
+    const transferData = {
+      ...this.form.getRawValue(),
+      // Ensure status is set to Pending for new transfers
+      transferStatus: this.isEditMode ? this.form.value.transferStatus : 'Pending',
+      // Set default values for required fields that might be disabled
+      fromDeptId: this.form.get('fromDeptId')?.value || this.currentTransfer?.fromDeptId || '',
+      fromBranchId: this.form.get('fromBranchId')?.value || this.currentTransfer?.fromBranchId || ''
+    };
     
     this.isSaving = true;
     
@@ -1019,34 +1182,25 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
       return;
     }
 
-    // Get current date in ISO format (YYYY-MM-DD)
-    const currentDate = new Date().toISOString().split('T')[0];
+    // If we get here, all validations passed
+    this.isSaving = true;
+    const currentDate = new Date().toISOString();
     
-    // Prepare the transfer data
-    const transferData: any = {
-      ...formData,
-      transferTypeId: transferTypeId,
-      effectiveDate: formatDate(formData.effectiveDate) || currentDate,
-      temporaryEndDate: formData.isTemporary ? formatDate(formData.temporaryEndDate) : null,
-      probationEndDate: formData.probationApplicable ? formatDate(formData.probationEndDate) : null,
-      consentDate: formData.employeeConsent ? formatDate(formData.consentDate) : null,
-      modifiedDate: new Date().toISOString(),
-      isTemporary: Boolean(formData.isTemporary),
-      probationApplicable: Boolean(formData.probationApplicable),
-      employeeConsent: Boolean(formData.employeeConsent),
-      relocationAllowance: Number(formData.relocationAllowance) || 0
+    // Format dates for submission
+    const formattedTransferData = {
+      ...transferData,
+      effectiveDate: transferData.effectiveDate ? new Date(transferData.effectiveDate).toISOString() : null,
+      temporaryEndDate: transferData.temporaryEndDate ? new Date(transferData.temporaryEndDate).toISOString() : null,
+      consentDate: transferData.consentDate ? new Date(transferData.consentDate).toISOString() : null,
+      probationEndDate: transferData.probationEndDate ? new Date(transferData.probationEndDate).toISOString() : null,
+      createdDate: this.isEditMode ? this.currentTransfer?.createdDate : currentDate,
+      modifiedDate: currentDate
     };
 
     // If we're in edit mode and have a current transfer, update it
     if (this.isEditMode && this.currentTransfer?.transferId) {
-      // If status is being updated to 'Approved', set the approval date and approver
-      if (transferData.transferStatus === 'Approved' && this.currentTransfer.transferStatus !== 'Approved') {
-        transferData.approvalDate = currentDate;
-        // Set initiatedBy to the empId from the form data
-        transferData.initiatedBy = formData.empId;
-      }
-
-      this.transferService.updateTransfer(this.currentTransfer.transferId, transferData).subscribe({
+      // Update existing transfer
+      this.transferService.updateTransfer(this.currentTransfer.transferId, formattedTransferData).subscribe({
         next: (updatedTransfer) => {
           this.isSaving = false;
           this.showSuccess('Transfer updated successfully');
@@ -1061,14 +1215,13 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
       });
     } else {
       // Create new transfer
-      transferData.transferStatus = 'Pending'; // Default status for new transfers
-      transferData.createdDate = new Date().toISOString();
-      transferData.initiationDate = currentDate;
+      formattedTransferData.transferStatus = 'Pending'; // Default status for new transfers
+      formattedTransferData.initiationDate = currentDate;
       
       // Set initiatedBy to the empId from form data
-      transferData.initiatedBy = formData.empId;
+      formattedTransferData.initiatedBy = transferData.empId;
 
-      this.transferService.createTransfer(transferData).subscribe({
+      this.transferService.createTransfer(formattedTransferData).subscribe({
         next: (createdTransfer) => {
           this.isSaving = false;
           this.showSuccess('Transfer created successfully');
@@ -1109,6 +1262,7 @@ private async loadEmployeeNames(empIds: string[]): Promise<void> {
       if (result.isConfirmed) {
         this.transfers = this.transfers.filter(t => t.transferId !== transfer.transferId);
         this.filteredTransfers = this.filteredTransfers.filter(t => t.transferId !== transfer.transferId);
+        this.updateRowData(); // Update ag-grid rowData after delete
         
         Swal.fire(
           'Deleted!',

@@ -89,43 +89,22 @@
   </div>
 
     <!-- Positions Table -->
-  <div class="attendance-table" *ngIf="!isLoading && filteredPositions.length > 0">
-    <table>
-      <thead>
-        <tr>
-          <th>Position Name</th>
-          <th>Position Code</th>
-          <th>Grade Name</th>
-          <th>Skill Requirement</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let pos of paginatedPositions">
-          <td>{{ pos.positionName || '--' }}</td>
-          <td>{{ pos.positionCode || '--' }}</td>
-          <td>{{ (pos.gradeName || pos.gradeId) || '--' }}</td>
-          <td>{{ pos.skillRequirements || '--' }}</td>
-          <td>
-            <div class="action-buttons">
-              <button class="view-btn" (click)="viewPosition(pos)" title="View">
-                <i class="ti ti-eye"></i>
-              </button>
-              <button class="edit-btn" (click)="openEditModal(positionModal, pos)" title="Edit">
-                <i class="ti ti-edit"></i>
-              </button>
-              <button class="delete-btn" (click)="$event.stopPropagation()" title="Delete" disabled>
-                <i class="ti ti-trash"></i>
-              </button>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+  <div class="ag-grid-container" *ngIf="!isLoading">
+    <ag-grid-angular
+      #agGrid
+      [columnDefs]="columnDefs"
+      [rowData]="rowData"
+      [defaultColDef]="defaultColDef"
+      [gridOptions]="gridOptions"
+      (gridReady)="onGridReady($event)"
+      class="ag-theme-alpine"
+      style="width: 100%; height: 500px;"
+    >
+    </ag-grid-angular>
   </div>
 
   <!-- Empty State -->
-  <div *ngIf="!isLoading && filteredPositions.length === 0 && !errorMessage" class="text-center py-5">
+  <div *ngIf="!isLoading && rowData.length === 0 && !errorMessage" class="text-center py-5">
     <div class="text-muted">
       <i class="bi bi-inbox display-4 d-block mb-3"></i>
       <p class="mb-2">No positions found.</p>
@@ -136,8 +115,8 @@
   </div>
 
 
-  <!-- Pagination Wrapper -->
-  <div class="pagination-wrapper">
+  <!-- Pagination Wrapper removed as AG Grid handles it -->
+  <!-- <div class="pagination-wrapper">
     <div class="simple-pagination" *ngIf="filteredPositions.length > itemsPerPage && !isLoading">
       <button (click)="changePage(currentPage - 1)" [disabled]="currentPage === 1">
         <i class="ti ti-chevron-left"></i> Previous
@@ -149,7 +128,7 @@
         Next <i class="ti ti-chevron-right"></i>
       </button>
     </div>
-  </div>
+  </div> -->
 
 <!-- Add/Edit Position Modal -->
 <ng-template #positionModal let-modal>
@@ -214,8 +193,22 @@
                    placeholder="Enter position name"
                    [class.is-invalid]="positionForm.get('positionName')?.invalid && positionForm.get('positionName')?.touched">
             <div *ngIf="positionForm.get('positionName')?.invalid && positionForm.get('positionName')?.touched" class="invalid-feedback">
-              <small *ngIf="positionForm.get('positionName')?.errors?.['required']">Position name is required</small>
-              <small *ngIf="positionForm.get('positionName')?.errors?.['minlength']">Minimum 3 characters required</small>
+              <div *ngIf="positionForm.get('positionName')?.errors?.['required']">Position name is required</div>
+              <div *ngIf="positionForm.get('positionName')?.errors?.['minlength']">Position name must be at least 3 characters long</div>
+            </div>
+          </div>
+
+          <!-- Position Code (Only shown in edit mode) -->
+          <div class="col-md-6 mb-3" *ngIf="isEditing">
+            <label for="positionCode" class="form-label">Position Code <span class="text-danger">*</span></label>
+            <input type="text"
+                   class="form-control"
+                   id="positionCode"
+                   formControlName="positionCode"
+                   placeholder="Enter position code"
+                   [class.is-invalid]="positionForm.get('positionCode')?.invalid && positionForm.get('positionCode')?.touched">
+            <div *ngIf="positionForm.get('positionCode')?.invalid && positionForm.get('positionCode')?.touched" class="invalid-feedback">
+              <div *ngIf="positionForm.get('positionCode')?.errors?.['required']">Position code is required</div>
             </div>
           </div>
 

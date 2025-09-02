@@ -45,50 +45,19 @@
         class="search-input"
         placeholder="Search branches..."
         [(ngModel)]="searchQuery"
+        (input)="applySearch()"
       />
     </div>
-
-    <button class="add-btn" routerLink="/calendar/add">
-      <i class="bi bi-plus-circle"></i>
-      ADD HOLIDAY
-    </button>
   </div>
-    
-  <div class="table-responsive">
-    <table class="leave-summary-table">
-      <thead>
-        <tr>
-          <th>Sl No</th>
-          <th>Branch Name</th>
-          <th>Full Day</th>
-          <th>Half Day</th>
-          <th>Total Days</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
 
-        @for (row of holidayRows; track row.id) {
-          <tr>
-            <td>{{ row.id }}</td>
-            <td>{{ row.branch }}</td>
-            <td class="full-day">{{ row.fullDayLeaves }}</td>
-            <td class="half-day">{{ row.halfDayLeaves }}</td>
-            <td class="total-days">{{ row.totalDays }} </td>
-            <td class="action-buttons">
-              <button class="btn btn-sm btn-info"
-                (click)="viewHolidays(row.branchData.holidays ? row.branchData : { branch: row.branch, holidays: [], id: row.id })"
-                title="View Details">
-                <i class="bi bi-eye"></i>
-              </button>
-            </td>
-          </tr>
-        }
-        
-        <tr *ngIf="!holidayRows.length">
-          <td colspan="6" class="text-center">No data available for selected month</td>
-        </tr>
-      </tbody>
-    </table>
+  <div class="ag-theme-alpine" style="height: 500px; width: 100%;">
+    <ag-grid-angular
+      #agGrid
+      [columnDefs]="columnDefs"
+      [rowData]="rowData"
+      [defaultColDef]="defaultColDef"
+      [gridOptions]="gridOptions"
+      (gridReady)="onGridReady($event)">
+    </ag-grid-angular>
   </div>
 </div>

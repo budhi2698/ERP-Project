@@ -370,11 +370,11 @@
       display: inline-block;
 
       &.full-day {
-        background-color: #2ecc71;
+        background-color: #e74c3c; // Red for full day
       }
 
       &.half-day {
-        background-color: #e74c3c;
+        background-color: #2ecc71; // Green for half day
       }
     }
   }
@@ -468,17 +468,17 @@
         }
 
         &.full {
-          background-color: #2ecc71;
+          background-color: #e74c3c; // Red for full day
           color: white;
           font-weight: 500;
 
           &:hover {
-            background-color: #27ae60;
+            background-color: #c0392b; // Darker red on hover
           }
         }
 
         &.half {
-          background-color: #e74c3c;
+          background-color: #2ecc71; // Green for half day
           color: white;
           font-weight: 500;
           position: relative;
@@ -618,9 +618,9 @@
 }
 
 .full-day-text {
-  color: #2ecc71;
+  color: #e74c3c; // Red for full day
 }
 
 .half-day-text {
-  color: #e74c3c;
+  color: #2ecc71; // Green for half day
 }

@@ -1,6 +1,6 @@
 <div class="leave-allocation-details">
   <div class="header">
-    <button class="back-button" (click)="goBack()">
+    <button *ngIf="showBackButton" class="back-button" (click)="goBack()">
       <i class="bi bi-arrow-left"></i> Back
     </button>
     <h2>Leave Allocation Details</h2>

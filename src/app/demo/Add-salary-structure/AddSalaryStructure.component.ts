@@ -1,5 +1,5 @@
 import { Component, OnInit } from '@angular/core';
-import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, ValidationErrors, FormArray } from '@angular/forms';
+import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, ValidationErrors, FormArray, FormControl } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
@@ -26,6 +26,7 @@ interface Grade {
 interface SalaryComponent {
     componentId: string;
     componentName: string;
+    isMandatory: boolean;
 }
 
 @Component({
@@ -50,7 +51,9 @@ export class SalaryStructureComponent implements OnInit {
     isLoading: boolean = false;
     errorMessage: string = '';
     isEditMode: boolean = false;
-    showAddButton: boolean = true;
+    
+    // Multi-step form properties
+    currentStep: number = 1;
 
     form: FormGroup;
 
@@ -60,38 +63,11 @@ export class SalaryStructureComponent implements OnInit {
         private http: HttpClient
     ) {
         this.form = this.fb.group({
-            structures: this.fb.array([])
-        });
-        this.addNewStructure(); // Add one empty structure by default
-    }
-
-    get structures(): FormArray {
-        return this.form.get('structures') as FormArray;
-    }
-
-    createStructure(): FormGroup {
-        return this.fb.group({
-            id: [''],
             gradeId: ['', Validators.required],
-            componentId: ['', Validators.required],
-            componentValue: [0, [Validators.required, Validators.min(0)]],
-            isVariable: [false],
-            performanceLinked: [false],
-            revisionCycle: ['Annual'],
+            revisionCycle: ['Yearly'],
             effectiveFrom: ['', Validators.required],
             effectiveTo: [null]
         }, { validators: this.dateValidator });
-    }
-
-    addNewStructure(): void {
-        this.structures.push(this.createStructure());
-    }
-
-    removeStructure(index: number): void {
-        this.structures.removeAt(index);
-        if (this.structures.length === 0) {
-            this.addNewStructure();
-        }
     }
 
     dateValidator(group: FormGroup): ValidationErrors | null {
@@ -214,88 +190,220 @@ export class SalaryStructureComponent implements OnInit {
     }
 
     openSalaryStructureModal(content: any, structure?: SalaryStructure): void {
-  this.isEditMode = !!structure;
-  
-  // Clear existing structures
-  while (this.structures.length !== 0) {
-    this.structures.removeAt(0);
-  }
+        this.isEditMode = !!structure;
+        this.currentStep = 1;
+        
+        // Reset form
+        this.form.reset({
+            revisionCycle: 'Yearly'
+        });
+        
+        // Remove all dynamic controls
+        this.components.forEach(comp => {
+            this.removeComponentControls(comp.componentId);
+        });
 
-  if (this.isEditMode && structure) {
-    this.currentSalaryStructure = structure;
-    // Add just the one structure being edited
-    this.structures.push(this.fb.group({
-      id: [structure.id],
-      gradeId: [structure.gradeId, Validators.required],
-      componentId: [structure.componentId, Validators.required],
-      componentValue: [structure.componentValue, [Validators.required, Validators.min(0)]],
-      isVariable: [structure.isVariable],
-      performanceLinked: [structure.performanceLinked],
-      revisionCycle: [structure.revisionCycle],
-      effectiveFrom: [structure.effectiveFrom, Validators.required],
-      effectiveTo: [structure.effectiveTo]
-    }, { validators: this.dateValidator }));
-    
-    // Hide the "Add Another Structure" button in edit mode
-    this.showAddButton = false;
-  } else {
-    this.currentSalaryStructure = null;
-    this.addNewStructure(); // Add one empty structure for new entries
-    this.showAddButton = true; // Show the "Add Another Structure" button
-  }
-  
-  this.modalService.open(content, { ariaLabelledBy: 'modal-basic-title', size: 'lg' });
-}
-
-   saveSalaryStructure(): void {
-  if (this.form.invalid) {
-    this.form.markAllAsTouched();
-    return;
-  }
-
-  const payload = this.structures.value.map((structure: any) => ({
-    id: structure.id, // Include the ID for updates
-    gradeId: structure.gradeId,
-    componentId: structure.componentId,
-    componentValue: Number(structure.componentValue),
-    isVariable: structure.isVariable,
-    performanceLinked: structure.performanceLinked,
-    revisionCycle: structure.revisionCycle || 'Annual',
-    effectiveFrom: structure.effectiveFrom,
-    effectiveTo: structure.effectiveTo
-  }));
-
-  if (this.isEditMode && this.currentSalaryStructure?.id) {
-    // For edit mode, we'll update the existing record
-    this.http.put(`${environment.payrollApiUrl}/api/payRoll/UpdateSalaryStructure/${this.currentSalaryStructure.id}`, payload[0])
-      .subscribe({
-        next: () => {
-          console.log('Updated successfully');
-          this.loadSalaryStructures();
-          this.modalService.dismissAll();
-        },
-        error: (err) => {
-          console.error('Error:', err);
-          this.errorMessage = 'Failed to update salary structure';
+        if (this.isEditMode && structure) {
+            this.currentSalaryStructure = structure;
+            this.form.patchValue({
+                gradeId: structure.gradeId,
+                revisionCycle: structure.revisionCycle,
+                effectiveFrom: structure.effectiveFrom,
+                effectiveTo: structure.effectiveTo
+            });
+            
+            // Add controls for the component being edited
+            this.addComponentControls(structure.componentId);
+            this.form.patchValue({
+                [`componentValue_${structure.componentId}`]: structure.componentValue,
+                [`isVariable_${structure.componentId}`]: structure.isVariable,
+                [`performanceLinked_${structure.componentId}`]: structure.performanceLinked
+            });
+        } else {
+            this.currentSalaryStructure = null;
+            // Add controls for all components
+            this.components.forEach(comp => {
+                this.addComponentControls(comp.componentId);
+                
+                // Set default value for mandatory components
+                if (comp.isMandatory) {
+                    this.form.patchValue({
+                        [`componentValue_${comp.componentId}`]: 0
+                    });
+                }
+            });
         }
-      });
-  } else {
-    // For add mode, we'll create new records
-    this.http.post(`${environment.payrollApiUrl}/api/payRoll/AddSalaryStructures`, payload)
-      .subscribe({
-        next: () => {
-          console.log('Saved successfully');
-          this.loadSalaryStructures();
-          this.modalService.dismissAll();
-        },
-        error: (err) => {
-          console.error('Error:', err);
-          this.errorMessage = 'Failed to save salary structure';
-        }
-      });
-  }
-}
+        
+        this.modalService.open(content, { ariaLabelledBy: 'modal-basic-title', size: 'xl' });
+    }
 
+    addComponentControls(componentId: string): void {
+        if (!this.form.contains(`componentValue_${componentId}`)) {
+            this.form.addControl(`componentValue_${componentId}`, this.fb.control(0, 
+                this.components.find(c => c.componentId === componentId)?.isMandatory ? Validators.required : null));
+            this.form.addControl(`isVariable_${componentId}`, this.fb.control(false));
+            this.form.addControl(`performanceLinked_${componentId}`, this.fb.control(false));
+            this.form.addControl(`calcBase_${componentId}`, this.fb.control(''));
+            this.form.addControl(`calcOperator_${componentId}`, this.fb.control('*'));
+            this.form.addControl(`calcValue_${componentId}`, this.fb.control(0));
+        }
+    }
+
+    removeComponentControls(componentId: string): void {
+        if (this.form.contains(`componentValue_${componentId}`)) {
+            this.form.removeControl(`componentValue_${componentId}`);
+            this.form.removeControl(`isVariable_${componentId}`);
+            this.form.removeControl(`performanceLinked_${componentId}`);
+            this.form.removeControl(`calcBase_${componentId}`);
+            this.form.removeControl(`calcOperator_${componentId}`);
+            this.form.removeControl(`calcValue_${componentId}`);
+        }
+    }
+
+    getComponentControl(controlName: string): FormControl {
+        return this.form.get(controlName) as FormControl;
+    }
+
+    nextStep(): void {
+        if (this.currentStep === 1 && this.form.get('gradeId')?.valid) {
+            this.currentStep = 2;
+        } else if (this.currentStep === 2 && this.areMandatoryComponentsFilled()) {
+            this.currentStep = 3;
+        }
+    }
+
+    previousStep(): void {
+        if (this.currentStep > 1) {
+            this.currentStep--;
+        }
+    }
+
+    calculateComponentValue(component: SalaryComponent, index: number): void {
+        // If this is not the first component and has calculation settings
+        if (index > 0) {
+            const baseComponentId = this.getComponentControl(`calcBase_${component.componentId}`).value;
+            const operator = this.getComponentControl(`calcOperator_${component.componentId}`).value;
+            const calcValue = this.getComponentControl(`calcValue_${component.componentId}`).value;
+            
+            if (baseComponentId && calcValue !== null) {
+                const baseValue = this.getComponentControl(`componentValue_${baseComponentId}`).value;
+                
+                if (baseValue !== null) {
+                    let calculatedValue = 0;
+                    
+                    switch (operator) {
+                        case '+':
+                            calculatedValue = baseValue + calcValue;
+                            break;
+                        case '-':
+                            calculatedValue = baseValue - calcValue;
+                            break;
+                        case '*':
+                            calculatedValue = baseValue * calcValue;
+                            break;
+                        case '/':
+                            calculatedValue = calcValue !== 0 ? baseValue / calcValue : 0;
+                            break;
+                        case '%':
+                            calculatedValue = baseValue * (calcValue / 100);
+                            break;
+                    }
+                    
+                    // Update the component value
+                    this.getComponentControl(`componentValue_${component.componentId}`).setValue(
+                        Math.round(calculatedValue * 100) / 100, 
+                        { emitEvent: false }
+                    );
+                }
+            }
+        }
+    }
+
+    updateCalculation(component: SalaryComponent): void {
+        const index = this.components.findIndex(c => c.componentId === component.componentId);
+        if (index > 0) {
+            this.calculateComponentValue(component, index);
+        }
+    }
+
+    calculateTotal(): number {
+        let total = 0;
+        this.components.forEach(comp => {
+            const value = this.getComponentControl(`componentValue_${comp.componentId}`)?.value;
+            if (value) {
+                total += Number(value);
+            }
+        });
+        return Math.round(total * 100) / 100;
+    }
+
+    areMandatoryComponentsFilled(): boolean {
+        return this.components
+            .filter(comp => comp.isMandatory)
+            .every(comp => {
+                const value = this.getComponentControl(`componentValue_${comp.componentId}`)?.value;
+                return value !== null && value !== undefined && value !== '';
+            });
+    }
+
+    saveSalaryStructure(): void {
+        if (this.form.invalid || !this.areMandatoryComponentsFilled()) {
+            this.form.markAllAsTouched();
+            return;
+        }
+
+        const formValue = this.form.value;
+        const gradeId = formValue.gradeId;
+        
+        // Create payload for all components with values
+        const payload = this.components
+            .filter(comp => {
+                const value = this.getComponentControl(`componentValue_${comp.componentId}`)?.value;
+                return value !== null && value !== undefined && value !== '';
+            })
+            .map(comp => ({
+                id: this.isEditMode && comp.componentId === this.currentSalaryStructure?.componentId 
+                    ? this.currentSalaryStructure?.id : undefined,
+                gradeId: gradeId,
+                componentId: comp.componentId,
+                componentValue: Number(this.getComponentControl(`componentValue_${comp.componentId}`)?.value),
+                isVariable: this.getComponentControl(`isVariable_${comp.componentId}`)?.value || false,
+                performanceLinked: this.getComponentControl(`performanceLinked_${comp.componentId}`)?.value || false,
+                revisionCycle: formValue.revisionCycle,
+                effectiveFrom: formValue.effectiveFrom,
+                effectiveTo: formValue.effectiveTo
+            }));
+
+        if (this.isEditMode) {
+            // For edit mode, update the existing record
+            this.http.put(`${environment.payrollApiUrl}/api/payRoll/UpdateSalaryStructure/${this.currentSalaryStructure?.id}`, payload[0])
+                .subscribe({
+                    next: () => {
+                        console.log('Updated successfully');
+                        this.loadSalaryStructures();
+                        this.modalService.dismissAll();
+                    },
+                    error: (err) => {
+                        console.error('Error:', err);
+                        this.errorMessage = 'Failed to update salary structure';
+                    }
+                });
+        } else {
+            // For add mode, create new records for all components with values
+            this.http.post(`${environment.payrollApiUrl}/api/payRoll/AddSalaryStructures`, payload)
+                .subscribe({
+                    next: () => {
+                        console.log('Saved successfully');
+                        this.loadSalaryStructures();
+                        this.modalService.dismissAll();
+                    },
+                    error: (err) => {
+                        console.error('Error:', err);
+                        this.errorMessage = 'Failed to save salary structure';
+                    }
+                });
+        }
+    }
 
     editSalaryStructure(structure: SalaryStructure, content: any): void {
         this.openSalaryStructureModal(content, structure);
@@ -313,5 +421,10 @@ export class SalaryStructureComponent implements OnInit {
                 }
             });
         }
+    }
+
+    closeModal(modal: any): void {
+        modal.dismiss();
+        this.currentStep = 1; // Reset to first step when modal is closed
     }
 }

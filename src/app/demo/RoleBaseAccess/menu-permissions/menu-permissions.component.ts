@@ -5,7 +5,13 @@ import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { NgbModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import Swal from 'sweetalert2';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community'; 
+import { ModuleRegistry, AllCommunityModule } from 'ag-grid-community';
 import { MenuPermissionService, MenuPermission } from '../../../services/menu-permission.service';
+
+// Register AG Grid modules
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 @Component({
   selector: 'app-menu-permissions',
@@ -15,7 +21,8 @@ import { MenuPermissionService, MenuPermission } from '../../../services/menu-pe
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
-    NgbModule
+    NgbModule,
+    AgGridModule
   ],
   templateUrl: './menu-permissions.component.html',
   styleUrls: ['./menu-permissions.component.scss']
@@ -33,11 +40,115 @@ export class MenuPermissionsComponent implements OnInit {
   isEditMode = false;
   searchQuery = '';
   
-  currentPage = 1;
-  itemsPerPage = 10;
-  totalPages = 1;
-  
   isLoading = false;
+
+  // AG Grid properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  rowData: any[] = [];
+  
+  columnDefs: ColDef[] = [
+    {
+      headerName: 'Employee Name',
+      field: 'employeeName',
+      sortable: true,
+      filter: true,
+      flex: 1,
+      minWidth: 150
+    },
+    {
+      headerName: 'Username',
+      field: 'username',
+      sortable: true,
+      filter: true,
+      flex: 1,
+      minWidth: 120
+    },
+    {
+      headerName: 'Email',
+      field: 'email',
+      sortable: true,
+      filter: true,
+      flex: 1,
+      minWidth: 200
+    },
+    {
+      headerName: 'Account Status',
+      field: 'accountStatus',
+      sortable: true,
+      filter: true,
+      width: 130,
+      cellRenderer: (params: any) => {
+        const status = params.value;
+        const badgeClass = status === 'Active' ? 'bg-success' : 'bg-danger';
+        return `<span class="badge ${badgeClass}">${status}</span>`;
+      }
+    },
+    {
+      headerName: 'Permission Types',
+      field: 'permissionTypes',
+      sortable: true,
+      filter: true,
+      flex: 1,
+      minWidth: 150,
+      cellRenderer: (params: any) => {
+        return params.value || '<span class="text-muted">No permissions</span>';
+      }
+    },
+    {
+      headerName: 'Active',
+      field: 'hasActivePermissions',
+      sortable: true,
+      filter: true,
+      width: 100,
+      cellRenderer: (params: any) => {
+        if (params.data.userPermissions && params.data.userPermissions.length > 0) {
+          const hasActive = params.value;
+          const badgeClass = hasActive ? 'bg-success' : 'bg-danger';
+          const text = hasActive ? 'Yes' : 'No';
+          return `<span class="badge ${badgeClass}">${text}</span>`;
+        }
+        return '<span class="text-muted">-</span>';
+      }
+    },
+    {
+      headerName: 'Actions',
+      field: 'actions',
+      sortable: false,
+      filter: false,
+      width: 100,
+      pinned: 'right',
+      cellRenderer: (params: any) => {
+        return `
+          <div class="action-buttons">
+            <button class="btn btn-sm btn-primary edit-btn" 
+                    data-action="view" 
+                    data-user-id="${params.data.userId}"
+                    title="View RBAC">
+              <i class="bi bi-eye"></i>
+            </button>
+          </div>
+        `;
+      }
+    }
+  ];
+
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event)
+  };
 
   @ViewChild('permissionModal') private permissionModalRef!: TemplateRef<any>;
   private modalRef: any;
@@ -60,6 +171,25 @@ export class MenuPermissionsComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadPermissions();
+  }
+
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+  }
+
+  onCellClicked(event: any): void {
+    const clickedElement = event.event.target.closest('[data-action]');
+    if (!clickedElement) {
+      return;
+    }
+    const action = clickedElement.getAttribute('data-action');
+    const userId = clickedElement.getAttribute('data-user-id');
+    
+    if (action === 'view' && userId) {
+      this.router.navigate(['/rbac'], {
+        queryParams: { userId: userId, menuId: 'all' }
+      });
+    }
   }
 
   loadPermissions(): void {
@@ -85,7 +215,7 @@ export class MenuPermissionsComponent implements OnInit {
             this.permissions = permissions;
             this.filteredPermissions = [...this.permissions];
             this.groupPermissionsByUser();
-            this.updatePagination();
+            this.prepareRowData();
             this.isLoading = false;
           },
           error: (error) => {
@@ -113,13 +243,21 @@ export class MenuPermissionsComponent implements OnInit {
     }, {} as {[key: string]: MenuPermission[]});
   }
 
+  prepareRowData(): void {
+    this.rowData = this.filteredUserAccounts.map(user => ({
+      ...user,
+      employeeName: this.employeeNames[user.empId] || 'N/A',
+      userPermissions: this.getUserPermissions(user.userId),
+      permissionTypes: this.getPermissionTypes(this.getUserPermissions(user.userId)),
+      hasActivePermissions: this.hasAnyActivePermission(this.getUserPermissions(user.userId)),
+      actionNames: this.getActionNames(this.getUserPermissions(user.userId))
+    }));
+  }
+
   applySearch(): void {
     if (!this.searchQuery.trim()) {
       this.filteredUserAccounts = [...this.userAccounts];
-      this.filteredPermissions = [...this.permissions];
-      this.groupPermissionsByUser();
-      this.currentPage = 1;
-      this.updatePagination();
+      this.prepareRowData();
       return;
     }
 
@@ -127,19 +265,15 @@ export class MenuPermissionsComponent implements OnInit {
     this.filteredUserAccounts = this.userAccounts.filter(user => 
       user.username.toLowerCase().includes(query) ||
       user.email.toLowerCase().includes(query) ||
-      user.accountStatus.toLowerCase().includes(query)
+      user.accountStatus.toLowerCase().includes(query) ||
+      (this.employeeNames[user.empId] && this.employeeNames[user.empId].toLowerCase().includes(query))
     );
     
-    this.currentPage = 1;
-    this.groupPermissionsByUser();
-    this.updatePagination();
-  }
-
-  updatePagination(): void {
-    const totalItems = this.filteredUserAccounts.length;
-    this.totalPages = Math.ceil(totalItems / this.itemsPerPage);
-    if (this.currentPage > this.totalPages && this.totalPages > 0) {
-      this.currentPage = this.totalPages;
+    this.prepareRowData();
+    
+    // Apply quick filter to AG Grid
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchQuery);
     }
   }
 
@@ -155,14 +289,6 @@ export class MenuPermissionsComponent implements OnInit {
     return this.hasAnyActivePermission(permissions) ? 'bg-success' : 'bg-danger';
   }
 
-  get paginatedUserAccounts(): any[] {
-    const startIndex = (this.currentPage - 1) * this.itemsPerPage;
-    return this.filteredUserAccounts.map(account => ({
-      ...account,
-      employeeName: this.employeeNames[account.empId] || 'N/A'
-    })).slice(startIndex, startIndex + this.itemsPerPage);
-  }
-
   getUserPermissions(userId: string): MenuPermission[] {
     return this.userPermissions[userId] || [];
   }
@@ -173,12 +299,6 @@ export class MenuPermissionsComponent implements OnInit {
 
   getActionNames(permissions: MenuPermission[]): string {
     return [...new Set(permissions.flatMap(p => p.actionNames))].join(', ');
-  }
-
-  onPageChange(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-    }
   }
 
   openAddModal(): void {

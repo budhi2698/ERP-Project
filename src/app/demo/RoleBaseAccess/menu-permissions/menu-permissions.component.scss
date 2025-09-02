@@ -1,4 +1,4 @@
-/* Separation Management Component Styles */
+/* Menu Permissions Component Styles */
 :host {
   display: block;
   background-color: #f8f9fa;
@@ -118,278 +118,201 @@
   }
 }
 
-/* Transfer Table */
-.transfer-table {
+/* AG Grid Container */
+.ag-grid-container {
   background: white;
   border-radius: 8px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
   overflow: hidden;
   margin-bottom: 1.5rem;
 
-  .table-responsive {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+  .ag-theme-alpine {
+    --ag-font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    --ag-font-size: 14px;
+    --ag-header-height: 45px;
+    --ag-row-height: 50px;
+    --ag-header-background-color: #f8f9fa;
+    --ag-header-foreground-color: #495057;
+    --ag-odd-row-background-color: #ffffff;
+    --ag-even-row-background-color: #fafafa;
+    --ag-row-hover-color: #f1f3f4;
+    --ag-border-color: #e9ecef;
+    --ag-primary-color: #4a90e2;
+    --ag-accent-color: #4a90e2;
     
-    @media (max-width: 768px) {
-      border: 1px solid #eee;
-      border-radius: 8px;
-    }
-  }
-  
-  table {
     width: 100%;
-    border-collapse: collapse;
-    
-    @media (max-width: 768px) {
-      min-width: unset;
-      
-      thead {
-        display: none;
-      }
-      
-      tbody tr {
-        display: block;
-        margin-bottom: 1rem;
-        border: 1px solid #eee;
-        border-radius: 8px;
-        padding: 0.75rem;
-        
-        &:last-child {
-          margin-bottom: 0;
-        }
-      }
-      
-      td {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 0.5rem 0.75rem;
-        border: none;
-        border-bottom: 1px solid #f0f0f0;
-        
-        &:last-child {
-          border-bottom: none;
-        }
-        
-        &::before {
-          content: attr(data-label);
-          font-weight: 600;
-          text-transform: uppercase;
-          font-size: 0.75rem;
-          color: #6c757d;
-          margin-right: 1rem;
-          flex: 1;
-        }
-        
-        .action-buttons {
-          justify-content: flex-end;
-        }
-        
-        &:nth-child(1) { order: 1; }
-        &:nth-child(2) { order: 2; }
-        &:nth-child(3) { order: 3; }
-        &:nth-child(4) { order: 4; }
-        &:nth-child(5) { order: 5; }
-        &:nth-child(6) { order: 6; }
-        &:nth-child(7) { order: 7; }
-      }
-    }
-    
-    th, td {
-      padding: 0.75rem;
-      text-align: left;
-      border-bottom: 1px solid #eee;
-      vertical-align: middle;
-      
-      @media (max-width: 992px) {
-        padding: 0.5rem;
-      }
+    height: auto;
+    min-height: 400px;
+
+    .ag-header {
+      border-bottom: 2px solid #e9ecef;
     }
 
-    th {
-      background-color: #f8f9fa;
+    .ag-header-cell-label {
       font-weight: 600;
-      color: #495057;
       text-transform: uppercase;
       font-size: 0.75rem;
       letter-spacing: 0.5px;
-      
-      @media (max-width: 992px) {
-        font-size: 0.7rem;
-        padding: 0.5rem;
-      }
     }
 
-    tbody tr {
-      transition: background-color 0.2s ease;
-      
-      &:hover {
-        background-color: #f8f9fa;
-      }
-      
-      &:last-child td {
-        border-bottom: none;
-      }
+    .ag-cell {
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+    }
+
+    .ag-paging-panel {
+      border-top: 1px solid #e9ecef;
+      background-color: #f8f9fa;
+      padding: 10px 20px;
     }
   }
 }
 
-/* Action Buttons */
-.action-buttons {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: flex-start;
-  min-width: 100%;
-  padding: 5px 0;
-  
-  @media (max-width: 768px) {
-    gap: 0.4rem;
-    justify-content: flex-end;
-  }
-  
-  @media (max-width: 576px) {
-    gap: 0.3rem;
-  }
-
-  button {
-    width: 30px;
-    height: 30px;
+/* Action Buttons within AG Grid */
+::ng-deep .ag-grid-container {
+  .action-buttons {
     display: flex;
-    align-items: center;
+    gap: 0.5rem;
     justify-content: center;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    font-size: 0.9rem;
+    align-items: center;
+    height: 100%;
     
-    @media (max-width: 768px) {
-      width: 28px;
-      height: 28px;
-      font-size: 0.85rem;
-    }
-    
-    i {
+    button {
+      width: 30px;
+      height: 30px;
       display: flex;
       align-items: center;
       justify-content: center;
-    }
-    
-    &.edit-btn {
-      background-color: #0d6efd;
-      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-size: 0.9rem;
       
-      &:hover {
-        background-color: #0b5ed7;
+      i {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      
+      &.edit-btn {
+        background-color: #0d6efd;
+        color: white;
+        
+        &:hover {
+          background-color: #0b5ed7;
+          transform: translateY(-1px);
+        }
+      }
+      
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
       }
     }
-    
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
   }
-}
 
-/* Status Badges */
-.badge {
-  display: inline-block;
-  padding: 0.35em 0.65em;
-  font-size: 0.75em;
-  font-weight: 600;
-  line-height: 1;
-  text-align: center;
-  white-space: nowrap;
-  vertical-align: baseline;
-  border-radius: 0.25rem;
-  
-  &.bg-success {
-    background-color: #28a745 !important;
-    color: white;
+  /* Status Badges within AG Grid */
+  .badge {
+    display: inline-block;
+    padding: 0.35em 0.65em;
+    font-size: 0.75em;
+    font-weight: 600;
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
+    vertical-align: baseline;
+    border-radius: 0.25rem;
+    
+    &.bg-success {
+      background-color: #28a745 !important;
+      color: white;
+    }
+    
+    &.bg-danger {
+      background-color: #dc3545 !important;
+      color: white;
+    }
   }
-  
-  &.bg-danger {
-    background-color: #dc3545 !important;
-    color: white;
-  }
-}
 
-/* Pagination */
-.simple-pagination {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 1rem;
-  margin-top: 1.5rem;
-  flex-wrap: wrap;
-  
-  @media (max-width: 576px) {
-    gap: 0.5rem;
-    flex-direction: column;
-  }
-  
-  button {
-    background: white;
-    border: 1px solid #dee2e6;
-    border-radius: 6px;
-    padding: 0.5rem 1rem;
-    color: #495057;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.9rem;
-    
-    @media (max-width: 576px) {
-      padding: 0.4rem 0.8rem;
-      font-size: 0.85rem;
-    }
-    
-    &:hover:not(:disabled) {
-      background-color: #f8f9fa;
-      border-color: #adb5bd;
-    }
-    
-    &:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-  }
-  
-  .page-info {
-    font-size: 0.9rem;
-    color: #6c757d;
-    
-    @media (max-width: 576px) {
-      order: -1;
-      width: 100%;
-      text-align: center;
-    }
+  .text-muted {
+    color: #6c757d !important;
+    font-style: italic;
   }
 }
 
 /* Empty State */
-.text-center {
-  text-align: center;
-  padding: 2rem 1rem;
+.empty-state {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
   
-  .text-muted {
-    color: #6c757d !important;
+  .text-center {
+    text-align: center;
+    padding: 3rem 1rem;
     
-    i {
-      font-size: 2rem;
-      margin-bottom: 0.75rem;
-      opacity: 0.5;
-      
-      @media (max-width: 576px) {
-        font-size: 1.75rem;
-      }
+    .text-muted {
+      color: #6c757d !important;
+    }
+    
+    h4 {
+      font-weight: 500;
+      margin: 1rem 0 0.5rem 0;
     }
     
     p {
-      margin-bottom: 1rem;
+      margin-bottom: 0;
       font-size: 0.9rem;
+    }
+  }
+}
+
+/* Loading State */
+.spinner-border {
+  width: 2rem;
+  height: 2rem;
+  border-width: 0.2em;
+}
+
+/* Responsive Design for AG Grid */
+@media (max-width: 768px) {
+  .ag-grid-container {
+    .ag-theme-alpine {
+      --ag-font-size: 12px;
+      --ag-header-height: 40px;
+      --ag-row-height: 45px;
+      
+      .ag-header-cell-label {
+        font-size: 0.7rem;
+      }
+    }
+  }
+
+  ::ng-deep .ag-grid-container {
+    .action-buttons button {
+      width: 28px;
+      height: 28px;
+      font-size: 0.85rem;
+    }
+  }
+}
+
+@media (max-width: 576px) {
+  .ag-grid-container {
+    border-radius: 6px;
+    
+    .ag-theme-alpine {
+      --ag-font-size: 11px;
+      --ag-header-height: 35px;
+      --ag-row-height: 40px;
+    }
+  }
+  
+  ::ng-deep .ag-grid-container {
+    .badge {
+      font-size: 0.65em;
+      padding: 0.25em 0.5em;
     }
   }
 }
@@ -418,5 +341,30 @@
   
   @media (max-width: 768px) {
     display: none;
+  }
+}
+
+/* Custom AG Grid Theme Adjustments */
+::ng-deep .ag-theme-alpine {
+  .ag-paging-button {
+    margin: 0 2px;
+  }
+  
+  .ag-paging-description {
+    font-size: 0.9rem;
+    color: #6c757d;
+  }
+  
+  .ag-icon {
+    font-family: 'bootstrap-icons' !important;
+  }
+  
+  .ag-filter-input {
+    border-radius: 4px;
+  }
+  
+  .ag-menu {
+    border-radius: 6px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
   }
 }

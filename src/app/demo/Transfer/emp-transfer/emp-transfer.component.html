@@ -42,79 +42,38 @@
     </div>
   </div>
 
-  <!-- Transfer List -->
-  <div class="transfer-table">
-    <table>
-      <thead>
-        <tr>
-          <th>Employee Name</th>
-          <th>From Department</th>
-          <th>To Department</th>
-          <th>Effective Date</th>
-          <th>Type</th>
-          <th>Status</th>
-          <th>Approved By</th>
-          <th style="text-align: right;">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let transfer of paginatedTransfers">
-          <td >{{ getEmployeeName(transfer.empId) }}</td>
-          <td>{{ getDepartmentName(transfer.fromDeptId) }}</td>
-          <td>{{ getDepartmentName(transfer.toDeptId) }}</td>
-          <td>{{ transfer.effectiveDate | date:'mediumDate' }}</td>
-          <td>{{ getTransferTypeName(transfer.transferTypeId) }}</td>
-          <td>
-            <span class="badge" [ngClass]="getStatusBadgeClass(transfer.transferStatus)">
-              {{ transfer.transferStatus }}
-            </span>
-          </td>
-          <td>{{ transfer.approvedBy ? getEmployeeName(transfer.approvedBy) : 'N/A' }}</td>
-          <td>
-            <div class="action-buttons">
-              <button class="view-btn" (click)="openViewModal(transfer)" title="View">
-                <i class="bi bi-eye"></i>
-              </button>
-              <button class="edit-btn" (click)="openEditModal(transfer)" title="Edit" [disabled]="transfer.transferStatus === 'Completed'">
-                <i class="bi bi-pencil"></i>
-              </button>
-              <button class="delete-btn" (click)="confirmDelete(transfer)" title="Delete" [disabled]="transfer.transferStatus === 'Completed'">
-                <i class="bi bi-trash"></i>
-              </button>
-            </div>
-          </td>
-        </tr>
-        <tr *ngIf="filteredTransfers.length === 0">
-          <td colspan="8" class="text-center">
-            <div class="text-muted">
-              <i class="bi bi-inbox"></i>
-              <p>No transfer records found</p>
-              <button class="btn btn-sm btn-outline-primary" (click)="openAddModal()">
-                <i class="bi bi-plus-lg me-1"></i> Add New Transfer
-              </button>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+  <!-- Loading State -->
+  <div *ngIf="isLoading" class="text-center p-4">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Loading...</span>
+    </div>
+    <p class="mt-2">Loading transfers...</p>
   </div>
 
-  <!-- Pagination -->
-  <div class="simple-pagination" *ngIf="filteredTransfers.length > 0">
-    <button 
-      (click)="onPageChange(currentPage - 1)" 
-      [disabled]="currentPage === 1">
-      <i class="bi bi-chevron-left"></i> Previous
-    </button>
-    
-    <div class="page-info">
-      Page {{ currentPage }} of {{ totalPages }}
-    </div>
-    
-    <button 
-      (click)="onPageChange(currentPage + 1)" 
-      [disabled]="currentPage === totalPages">
-      Next <i class="bi bi-chevron-right"></i>
+  <!-- Error State -->
+  <div *ngIf="errorMessage" class="alert alert-danger" role="alert">
+    {{ errorMessage }}
+  </div>
+
+  <!-- AG Grid Table -->
+  <div *ngIf="!isLoading && rowData.length > 0" class="ag-theme-alpine" style="height: 500px; width: 100%;">
+    <ag-grid-angular
+      #agGrid
+      [columnDefs]="columnDefs"
+      [rowData]="rowData"
+      [defaultColDef]="defaultColDef"
+      [gridOptions]="gridOptions"
+      (gridReady)="onGridReady($event)">
+    </ag-grid-angular>
+  </div>
+
+  <!-- Empty State -->
+  <div *ngIf="!isLoading && rowData.length === 0" class="empty-state text-center py-4">
+    <i class="bi bi-inbox" style="font-size: 3rem; color: #6c757d; opacity: 0.5;"></i>
+    <h4 class="mt-3 text-muted">No Transfer Records Found</h4>
+    <p class="text-muted">There are no transfer records to display.</p>
+    <button class="btn btn-sm btn-outline-primary mt-2" (click)="openAddModal()" *ngIf="!isEmployee()">
+      <i class="bi bi-plus-lg me-1"></i> Add New Transfer
     </button>
   </div>
 </div>
@@ -341,11 +300,20 @@
           <div class="invalid-feedback">Effective date is required</div>
         </div>
 
+        <!-- Status Field -->
         <div class="col-md-6">
-          <label for="transferStatus" class="form-label">Status</label>
-          <select class="form-select" id="transferStatus" formControlName="transferStatus">
-            <option *ngFor="let status of transferStatuses" [value]="status">{{ status }}</option>
-          </select>
+          <label class="form-label">Status</label>
+          <div *ngIf="!isEditMode; else editStatus">
+            <input type="text" class="form-control bg-light" value="Pending" disabled>
+            <div class="form-text text-muted">Status is set to Pending for new transfers</div>
+          </div>
+          <ng-template #editStatus>
+            <select class="form-select" formControlName="transferStatus">
+              <option *ngFor="let status of getStatusOptions()" [value]="status" [selected]="status === currentTransfer?.transferStatus">
+                {{ status }}
+              </option>
+            </select>
+          </ng-template>
         </div>
 
         <!-- Temporary Transfer Section -->

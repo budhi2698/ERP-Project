@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { MenuHierarchyService } from '../../../services/menu-hierarchy.service';
+import { Observable, forkJoin } from 'rxjs';
 import { MenuPermissionService } from '../../../services/menu-permission.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { HttpClient } from '@angular/common/http';
@@ -23,11 +24,21 @@ interface PermissionGroup {
     export: boolean;
     approve?: boolean;
   };
+  selected?: boolean;
+  hasAccess?: boolean;
+}
+
+interface PermissionChange {
+  menuId: string;
+  oldPermissions: any;
+  newPermissions: any;
+  groupName?: string;
 }
 
 interface PermissionSubGroup {
   id: string;
   name: string;
+  selected?: boolean;
   permissions: {
     view: boolean;
     create: boolean;
@@ -36,6 +47,7 @@ interface PermissionSubGroup {
     export: boolean;
     approve?: boolean;
   };
+  hasAccess?: boolean;
 }
 
 interface User {
@@ -70,13 +82,17 @@ export class RBACComponent implements OnInit {
   private route = inject(ActivatedRoute);
   
   permissionGroups = signal<PermissionGroup[]>([]);
+  selectedGroup = signal<PermissionGroup | null>(null);
+  selectedSubGroup = signal<PermissionSubGroup | null>(null);
   loading = signal(true);
   error = signal<string | null>(null);
   userId: string | null = null;
   selectedMenuId: string | null = null;
-  selectedMenuIds: string[] = []; // Track multiple selected menus for new users
-  isMultiModuleSelection = false; // Flag to indicate multi-module mode
+  selectedMenuIds: string[] = [];
+  isMultiModuleSelection = false;
   
+  private permissionChanges: PermissionChange[] = [];
+
   isEditMode = false;
   originalPermissionGroups: PermissionGroup[] = [];
   permissionType: string = 'GRANT';
@@ -89,6 +105,8 @@ export class RBACComponent implements OnInit {
   userRole: UserRole | null = null;
   isNewUser = false;
 
+  private existingPermissions = new Map<string, any>();
+
   ngOnInit() {
     this.currentUser = this.authService.currentUserValue;
     this.route.queryParams.subscribe(params => {
@@ -96,50 +114,44 @@ export class RBACComponent implements OnInit {
       this.selectedMenuId = params['menuId'];
       
       if (this.userId) {
-        // First load user permissions, then fetch role information
         this.loadUserPermissions().then(() => {
           if (this.isNewUser) {
-            this.fetchUserRole();
+            this.fetchAssignedRoleForNewUser();
           }
         });
       } else {
         this.loadMenuHierarchy();
       }
-      
-      // Only auto-expand if explicitly requested via menuId and we're in edit mode
-      if (this.selectedMenuId && this.isEditMode) {
-        setTimeout(() => {
-          const groups = this.permissionGroups();
-          const group = groups.find(g => g.id === this.selectedMenuId || 
-            (g.subGroups && g.subGroups.some(sg => sg.id === this.selectedMenuId)));
-          if (group) {
-            group.expanded = true;
-            this.permissionGroups.set([...groups]);
-          }
-        }, 300);
-      }
     });
   }
 
-  // Fetch user role information
-  private fetchUserRole() {
-    if (!this.userId) return;
-    
-    this.menuPermissionService.getUserAccount(this.userId).subscribe({
-      next: (userAccount) => {
-        if (userAccount.roleId) {
-          this.http.get<UserRole>(`${environment.apiUrl}/api/v1/user-roles/${userAccount.roleId}`).subscribe({
-            next: (role) => {
-              this.userRole = role;
+  private fetchAssignedRoleForNewUser() {
+    if (!this.userId) {
+      console.warn('No userId available to fetch assigned role.');
+      return;
+    }
+
+    this.http.get<any[]>(`${environment.apiUrl}/api/auth/user-accounts/all`).subscribe({
+      next: (userAccounts) => {
+        const currentUserAccount = userAccounts.find(account => account.userId === this.userId);
+        if (currentUserAccount && currentUserAccount.roleId) {
+          this.http.get<UserRole>(`${environment.apiUrl}/api/v1/user-roles/${currentUserAccount.roleId}`).subscribe({
+            next: (roleDetails) => {
+              this.userRole = roleDetails;
             },
             error: (err) => {
-              console.error('Failed to fetch user role:', err);
+              console.error('Failed to fetch role details for new user:', err);
+              this.error.set('Failed to load user role details for new user.');
             }
           });
+        } else {
+          console.warn('User account or roleId not found for:', this.userId);
+          this.error.set('User account or role information not found.');
         }
       },
       error: (err) => {
-        console.error('Failed to fetch user account:', err);
+        console.error('Failed to fetch all user accounts:', err);
+        this.error.set('Failed to load user accounts.');
       }
     });
   }
@@ -149,12 +161,79 @@ export class RBACComponent implements OnInit {
   }
   
   private hasPermission(permissions: any[], action: string): boolean {
-    // Convert both the stored action names and the check to lowercase for case-insensitive comparison
     return permissions.some(p => 
       p.actionNames.some((a: string) => 
         a.toLowerCase() === action.toLowerCase()
       )
     );
+  }
+
+  selectGroup(group: PermissionGroup) {
+    this.selectedGroup.set(group);
+    this.selectedSubGroup.set(null);
+    
+    // If group has no subgroups, show its permissions directly
+    if (!group.subGroups || group.subGroups.length === 0) {
+      // Already selected, permissions will be shown
+    }
+  }
+
+  selectSubGroup(subGroup: PermissionSubGroup) {
+    this.selectedSubGroup.set(subGroup);
+  }
+
+  togglePermission(type: 'group' | 'subgroup', permissionKey: string) {
+    if (!this.isEditMode) return;
+
+    if (type === 'group' && this.selectedGroup()) {
+      const group = this.selectedGroup()!;
+      if (group.permissions) {
+        group.permissions[permissionKey as keyof typeof group.permissions] = 
+          !group.permissions[permissionKey as keyof typeof group.permissions];
+        this.updateGroupAccess(group);
+      }
+    } else if (type === 'subgroup' && this.selectedSubGroup()) {
+      const subGroup = this.selectedSubGroup()!;
+      subGroup.permissions[permissionKey as keyof typeof subGroup.permissions] = 
+        !subGroup.permissions[permissionKey as keyof typeof subGroup.permissions];
+      this.updateSubGroupAccess(subGroup);
+    }
+  }
+
+  private updateGroupAccess(group: PermissionGroup) {
+    if (group.permissions) {
+      // Fix: Check if any permission is true to determine hasAccess
+      group.hasAccess = Object.values(group.permissions).some(permission => permission === true);
+      group.selected = group.hasAccess; // Update selected based on hasAccess
+    }
+    
+    // Update the permissionGroups signal to reflect changes
+    const groups = this.permissionGroups();
+    const groupIndex = groups.findIndex(g => g.id === group.id);
+    if (groupIndex !== -1) {
+      groups[groupIndex] = group;
+      this.permissionGroups.set([...groups]);
+    }
+  }
+
+  private updateSubGroupAccess(subGroup: PermissionSubGroup) {
+    // Fix: Check if any permission is true to determine hasAccess
+    subGroup.hasAccess = Object.values(subGroup.permissions).some(permission => permission === true);
+    subGroup.selected = subGroup.hasAccess; // Update selected based on hasAccess
+    
+    // Update the parent group's hasAccess status
+    const groups = this.permissionGroups();
+    const parentGroup = groups.find(g => g.subGroups?.some(sg => sg.id === subGroup.id));
+    if (parentGroup && parentGroup.subGroups) {
+      const subGroupIndex = parentGroup.subGroups.findIndex(sg => sg.id === subGroup.id);
+      if (subGroupIndex !== -1) {
+        parentGroup.subGroups[subGroupIndex] = subGroup;
+        // Fix: Parent group has access if ANY subgroup has access
+        parentGroup.hasAccess = parentGroup.subGroups.some(sg => sg.hasAccess);
+        parentGroup.selected = parentGroup.hasAccess;
+        this.permissionGroups.set([...groups]);
+      }
+    }
   }
 
   loadUserPermissions(): Promise<void> {
@@ -164,12 +243,8 @@ export class RBACComponent implements OnInit {
       
       this.menuPermissionService.getUserPermissions(this.userId!, false).subscribe({
         next: (permissions) => {
-          console.log('Loaded user permissions:', permissions);
-          
-          // Check if user has no permissions (new user)
           this.isNewUser = permissions.length === 0;
           
-          // Set expiry date/time if available
           const selectedPermission = permissions.find(p => p.menuId === this.selectedMenuId);
           if (selectedPermission && selectedPermission.expiryDate) {
             const expiryDate = new Date(selectedPermission.expiryDate);
@@ -177,32 +252,20 @@ export class RBACComponent implements OnInit {
             this.expiryTime = `${this.padZero(expiryDate.getHours())}:${this.padZero(expiryDate.getMinutes())}`;
           }
           
-          // Load the menu hierarchy and map the permissions
           this.menuHierarchyService.getMenuHierarchy().subscribe({
             next: (menuItems) => {
-              // Transform the menu items to include the user's permissions
               const groups = this.transformMenuToPermissionGroups(menuItems, permissions);
               this.permissionGroups.set(groups);
               
-              // If we have a selected menu ID, expand its parent group
-              if (this.selectedMenuId) {
-                const groups = this.permissionGroups();
-                const group = groups.find(g => 
-                  g.id === this.selectedMenuId || 
-                  (g.subGroups && g.subGroups.some(sg => sg.id === this.selectedMenuId))
-                );
-                
-                if (group) {
-                  group.expanded = true;
-                  this.permissionGroups.set([...groups]);
-                }
+              // Auto-select first group if available
+              if (groups.length > 0) {
+                this.selectGroup(groups[0]);
               }
               
               this.loading.set(false);
               resolve();
             },
             error: (err) => {
-              console.error('Failed to load menu hierarchy:', err);
               this.error.set('Failed to load menu hierarchy. Please try again later.');
               this.loading.set(false);
               resolve();
@@ -210,12 +273,94 @@ export class RBACComponent implements OnInit {
           });
         },
         error: (err) => {
-          console.error('Failed to load user permissions:', err);
           this.error.set('Failed to load user permissions. Please try again later.');
           this.loading.set(false);
           resolve();
         }
       });
+    });
+  }
+
+  private loadFullMenuHierarchy() {
+    this.loading.set(true);
+    this.error.set(null);
+    
+    this.menuHierarchyService.getMenuHierarchy().subscribe({
+      next: (menuItems) => {
+        // Get current permissions before transforming
+        const currentGroups = this.permissionGroups();
+        
+        const groups = menuItems
+          .filter(menu => menu.isActive)
+          .sort((a, b) => a.displayOrder - b.displayOrder)
+          .map(menu => {
+            // Find existing group if it exists
+            const existingGroup = currentGroups.find(g => g.id === menu.menuId);
+            
+            const group: PermissionGroup = {
+              id: menu.menuId,
+              name: menu.menuName,
+              expanded: false,
+              icon: menu.menuIndication,
+              subGroups: menu.children 
+                ? menu.children
+                    .filter(child => child.isActive)
+                    .sort((a, b) => a.displayOrder - b.displayOrder)
+                    .map(child => {
+                      // Find existing subGroup if it exists
+                      const existingSubGroup = existingGroup?.subGroups?.find(sg => sg.id === child.menuId);
+                      
+                      const subGroup: PermissionSubGroup = {
+                        id: child.menuId,
+                        name: child.menuName,
+                        selected: existingSubGroup?.selected || false,
+                        permissions: {
+                          view: existingSubGroup?.permissions.view || false,
+                          create: existingSubGroup?.permissions.create || false,
+                          update: existingSubGroup?.permissions.update || false,
+                          delete: existingSubGroup?.permissions.delete || false,
+                          export: existingSubGroup?.permissions.export || false,
+                          approve: existingSubGroup?.permissions.approve || false
+                        }
+                      };
+                      
+                      // Fix: Update hasAccess based on permissions
+                      subGroup.hasAccess = Object.values(subGroup.permissions).some(p => p === true);
+                      
+                      return subGroup;
+                    })
+                : undefined,
+              permissions: !menu.children 
+                ? {
+                    view: existingGroup?.permissions?.view || false,
+                    create: existingGroup?.permissions?.create || false,
+                    update: existingGroup?.permissions?.update || false,
+                    delete: existingGroup?.permissions?.delete || false,
+                    export: existingGroup?.permissions?.export || false,
+                    approve: existingGroup?.permissions?.approve || false
+                  } 
+                : undefined,
+            };
+            
+            // Fix: Update hasAccess based on permissions or subgroups
+            if (group.permissions) {
+              group.hasAccess = Object.values(group.permissions).some(p => p === true);
+            } else if (group.subGroups) {
+              group.hasAccess = group.subGroups.some(sg => sg.hasAccess);
+            } else {
+              group.hasAccess = false;
+            }
+            
+            return group;
+          });
+        
+        this.permissionGroups.set(groups);
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.error.set('Failed to load menu hierarchy. Please try again later.');
+        this.loading.set(false);
+      }
     });
   }
   
@@ -239,116 +384,19 @@ export class RBACComponent implements OnInit {
       next: (menuItems) => {
         const groups = this.transformMenuToPermissionGroups(menuItems, []);
         this.permissionGroups.set(groups);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        console.error('Failed to load menu hierarchy:', err);
-        this.error.set('Failed to load menu hierarchy. Please try again later.');
-        this.loading.set(false);
-      }
-    });
-  }
-
-  private loadFullMenuHierarchy() {
-    this.loading.set(true);
-    this.error.set(null);
-    
-    this.menuHierarchyService.getMenuHierarchy().subscribe({
-      next: (menuItems) => {
-        // Get current permissions before transforming
-        const currentGroups = this.permissionGroups();
         
-        const groups = menuItems
-          .filter(menu => menu.isActive)
-          .sort((a, b) => a.displayOrder - b.displayOrder)
-          .map(menu => {
-            // Find existing group if it exists
-            const existingGroup = currentGroups.find(g => g.id === menu.menuId);
-            
-            const group: PermissionGroup = {
-              id: menu.menuId,
-              name: menu.menuName,
-              expanded: menu.menuId === this.selectedMenuId,
-              icon: menu.menuIndication,
-              subGroups: menu.children 
-                ? menu.children
-                    .filter(child => child.isActive)
-                    .sort((a, b) => a.displayOrder - b.displayOrder)
-                    .map(child => {
-                      // Find existing subGroup if it exists
-                      const existingSubGroup = existingGroup?.subGroups?.find(sg => sg.id === child.menuId);
-                      
-                      return {
-                        id: child.menuId,
-                        name: child.menuName,
-                        permissions: {
-                          view: existingSubGroup?.permissions.view || false,
-                          create: existingSubGroup?.permissions.create || false,
-                          update: existingSubGroup?.permissions.update || false,
-                          delete: existingSubGroup?.permissions.delete || false,
-                          export: existingSubGroup?.permissions.export || false,
-                          approve: existingSubGroup?.permissions.approve || false
-                        }
-                      };
-                    })
-                : undefined,
-              permissions: !menu.children 
-                ? {
-                    view: existingGroup?.permissions?.view || false,
-                    create: existingGroup?.permissions?.create || false,
-                    update: existingGroup?.permissions?.update || false,
-                    delete: existingGroup?.permissions?.delete || false,
-                    export: existingGroup?.permissions?.export || false,
-                    approve: existingGroup?.permissions?.approve || false
-                  } 
-                : undefined
-            };
-            
-            return group;
-          });
-        
-        this.permissionGroups.set(groups);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        console.error('Failed to load menu hierarchy:', err);
-        this.error.set('Failed to load menu hierarchy. Please try again later.');
-        this.loading.set(false);
-      }
-    });
-  }
-  
-  private collectAllMenuIds(groups: PermissionGroup[]): string[] {
-    const ids: string[] = [];
-    
-    const processGroup = (group: PermissionGroup) => {
-      ids.push(group.id);
-      if (group.subGroups) {
-        group.subGroups.forEach(processGroup as any);
-      }
-    };
-    
-    groups.forEach(processGroup);
-    return ids;
-  }
-
-  private findMenuById(menuId: string): PermissionGroup | PermissionSubGroup | undefined {
-    const findInGroups = (groups: PermissionGroup[]): PermissionGroup | PermissionSubGroup | undefined => {
-      for (const group of groups) {
-        if (group.id === menuId) return group;
-        if (group.subGroups) {
-          const subGroup = group.subGroups.find(sg => sg.id === menuId);
-          if (subGroup) return subGroup;
-          
-          // Recursively search in nested sub-groups
-          const nestedResult = findInGroups(group.subGroups as unknown as PermissionGroup[]);
-          if (nestedResult) return nestedResult;
+        // Auto-select first group if available
+        if (groups.length > 0) {
+          this.selectGroup(groups[0]);
         }
+        
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.error.set('Failed to load menu hierarchy. Please try again later.');
+        this.loading.set(false);
       }
-      return undefined;
-    };
-    
-    return findInGroups(this.permissionGroups());
+    });
   }
 
   private transformMenuToPermissionGroups(menuItems: any[], userPermissions: any[]): PermissionGroup[] {
@@ -356,24 +404,23 @@ export class RBACComponent implements OnInit {
       .filter(menu => menu.isActive)
       .sort((a, b) => a.displayOrder - b.displayOrder)
       .map(menu => {
-        // Find all permissions for this menu item
         const menuPermissions = userPermissions.filter(p => p.menuId === menu.menuId);
         
         const group: PermissionGroup = {
           id: menu.menuId,
           name: menu.menuName,
-          expanded: menu.menuId === this.selectedMenuId || this.isEditMode,
+          expanded: false,
           icon: menu.menuIndication,
           subGroups: menu.children 
             ? menu.children
                 .filter(child => child.isActive)
                 .sort((a, b) => a.displayOrder - b.displayOrder)
                 .map(child => {
-                  // Find all permissions for this child menu item
                   const childPerms = userPermissions.filter(p => p.menuId === child.menuId);
-                  return {
+                  const subGroup: PermissionSubGroup = {
                     id: child.menuId,
                     name: child.menuName,
+                    selected: false,
                     permissions: {
                       view: this.hasPermission(childPerms, 'view'),
                       create: this.hasPermission(childPerms, 'create'),
@@ -383,6 +430,12 @@ export class RBACComponent implements OnInit {
                       approve: this.hasPermission(childPerms, 'approve')
                     }
                   };
+                  
+                  // Set hasAccess for subgroup based on actual permissions
+                  subGroup.hasAccess = Object.values(subGroup.permissions).some(permission => permission === true);
+                  subGroup.selected = subGroup.hasAccess;
+                  
+                  return subGroup;
                 })
             : undefined,
           permissions: !menu.children ? {
@@ -395,24 +448,18 @@ export class RBACComponent implements OnInit {
           } : undefined
         };
         
+        // Set hasAccess for group based on actual permissions or subgroups
+        if (group.permissions) {
+          group.hasAccess = Object.values(group.permissions).some(permission => permission === true);
+        } else if (group.subGroups) {
+          group.hasAccess = group.subGroups.some(subGroup => subGroup.hasAccess);
+        } else {
+          group.hasAccess = false;
+        }
+        
+        group.selected = group.hasAccess;
+        
         return group;
-      })
-      .filter(group => {
-        // Show all groups when not viewing a specific user
-        if (!this.userId) return true;
-        
-        // Show the group if it has direct permissions
-        if (group.permissions && Object.values(group.permissions).some(v => v)) return true;
-        
-        // Show the group if it has sub-groups with permissions
-        if (group.subGroups && group.subGroups.some(sg => Object.values(sg.permissions).some(v => v))) return true;
-        
-        // Show the group if it's the currently selected menu (even if no permissions yet)
-        if (this.selectedMenuId && group.id === this.selectedMenuId) return true;
-        
-        // Show the group if it has any permissions at all (parent or child)
-        const allPermissions = userPermissions.filter(p => p.menuId === group.id);
-        return allPermissions.length > 0;
       }) as PermissionGroup[];
   }
   
@@ -420,19 +467,14 @@ export class RBACComponent implements OnInit {
     this.isEditMode = !this.isEditMode;
     
     if (this.isEditMode) {
-      // Store the current state before making changes
       this.originalPermissionGroups = JSON.parse(JSON.stringify(this.permissionGroups()));
-      
-      // If new user, apply default permissions based on role
+      this.permissionChanges = [];
+        
       if (this.isNewUser && this.userRole) {
         this.isMultiModuleSelection = true;
         this.applyDefaultPermissions(this.userRole.roleCode || this.userRole.roleName);
-      } else {
-        this.isMultiModuleSelection = false;
-        this.loadFullMenuHierarchy();
       }
     } else {
-      // Revert to original permissions
       this.permissionGroups.set(this.originalPermissionGroups);
       this.selectedMenuIds = [];
       this.isMultiModuleSelection = false;
@@ -441,22 +483,52 @@ export class RBACComponent implements OnInit {
     }
   }
 
-  // Apply default permissions based on role
+  // Apply default permissions based on role - All permissions set to false by default
   applyDefaultPermissions(role: string) {
     this.loadFullMenuHierarchy();
     this.selectedMenuIds = []; // Reset selected menus
     
     setTimeout(() => {
       const groups = this.permissionGroups();
+      const roleUpper = role?.toUpperCase() || '';
       
-      // Use roleCode if available, otherwise use roleName
-      const roleUpper = role.toUpperCase();
+      // Set all permissions to false by default for all roles
+      groups.forEach(group => {
+        // Reset group permissions to false
+        if (group.permissions) {
+          group.permissions = {
+            view: false,
+            create: false,
+            update: false,
+            delete: false,
+            export: false,
+            approve: false
+          };
+        }
+        group.selected = false;
+        group.hasAccess = false;
+        
+        // Reset all subgroups
+        if (group.subGroups) {
+          group.subGroups.forEach(subGroup => {
+            subGroup.permissions = {
+              view: false,
+              create: false,
+              update: false,
+              delete: false,
+              export: false,
+              approve: subGroup.permissions?.approve !== undefined ? false : undefined
+            };
+            subGroup.selected = false;
+            subGroup.hasAccess = false;
+          });
+        }
+      });
       
-      if (roleUpper.includes('HR') || roleUpper.includes('ADMIN')) {
-        // Full access to everything
+      // Apply role-specific permissions if needed
+      if (roleUpper.includes('ADMIN') || roleUpper.includes('HR')) {
+        // For admin/HR, set all permissions to true
         groups.forEach(group => {
-          this.selectedMenuIds.push(group.id); // Add to selected menus
-          
           if (group.permissions) {
             group.permissions = {
               view: true,
@@ -466,174 +538,207 @@ export class RBACComponent implements OnInit {
               export: true,
               approve: true
             };
+            group.hasAccess = true;
+            group.selected = true;
+            this.selectedMenuIds.push(group.id);
           }
           
           if (group.subGroups) {
             group.subGroups.forEach(subGroup => {
-              this.selectedMenuIds.push(subGroup.id); // Add subgroups to selected menus
               subGroup.permissions = {
                 view: true,
                 create: true,
                 update: true,
                 delete: true,
                 export: true,
-                approve: true
+                approve: subGroup.permissions?.approve !== undefined ? true : undefined
               };
+              subGroup.selected = true;
+              subGroup.hasAccess = true;
+              this.selectedMenuIds.push(subGroup.id);
             });
-          }
-        });
-      } else if (roleUpper.includes('MANAGER')) {
-        // Specific access patterns for managers
-        groups.forEach(group => {
-          const groupName = group.name.toLowerCase();
-          let hasPermissions = false;
-          
-          // Dashboard - view, approve, export
-          if (groupName.includes('dashboard')) {
-            hasPermissions = true;
-            if (group.permissions) {
-              group.permissions = {
-                view: true,
-                create: false,
-                update: false,
-                delete: false,
-                export: true,
-                approve: true
-              };
+            group.hasAccess = true;
+            group.selected = true;
+            if (!this.selectedMenuIds.includes(group.id)) {
+              this.selectedMenuIds.push(group.id);
             }
-          }
-          
-          // Organization and its sub-branches - view, export, approve
-          if (groupName.includes('organization')) {
-            hasPermissions = true;
-            if (group.permissions) {
-              group.permissions = {
-                view: true,
-                create: false,
-                update: false,
-                delete: false,
-                export: true,
-                approve: true
-              };
-            }
-            
-            if (group.subGroups) {
-              group.subGroups.forEach(subGroup => {
-                this.selectedMenuIds.push(subGroup.id);
-                subGroup.permissions = {
-                  view: true,
-                  create: false,
-                  update: false,
-                  delete: false,
-                  export: true,
-                  approve: true
-                };
-              });
-            }
-          }
-          
-          // Similar patterns for other modules...
-          const viewExportApproveModules = [
-            'employee', 'leave', 'payroll', 'attendance', 
-            'transfer', 'training', 'separation', 'document'
-          ];
-          
-          viewExportApproveModules.forEach(module => {
-            if (groupName.includes(module)) {
-              hasPermissions = true;
-              if (group.permissions) {
-                group.permissions = {
-                  view: true,
-                  create: false,
-                  update: false,
-                  delete: false,
-                  export: true,
-                  approve: true
-                };
-              }
-              
-              if (group.subGroups) {
-                group.subGroups.forEach(subGroup => {
-                  this.selectedMenuIds.push(subGroup.id);
-                  subGroup.permissions = {
-                    view: true,
-                    create: false,
-                    update: false,
-                    delete: false,
-                    export: true,
-                    approve: true
-                  };
-                });
-              }
-            }
-          });
-          
-          if (hasPermissions) {
-            this.selectedMenuIds.push(group.id);
           }
         });
       } else if (roleUpper.includes('EMPLOYEE')) {
-        // Specific access for employees
+        // Employee specific permissions with selected submodules
+        const employeeSubmoduleAccess: {[key: string]: {submodules?: string[], permissions: any}} = {
+          'employee': {
+            submodules: ['personal information'],
+            permissions: {view: true, create: false, update: true, delete: false, export: true, approve: false}
+          },
+          'leave': {
+            submodules: ['leave allocation', 'leave list'],
+            permissions: {view: true, create: true, update: false, delete: false, export: true, approve: false}
+          },
+          'attendance': {
+            submodules: ['monthly attendance', 'daily attendance list'],
+            permissions: {view: true, create: true, update: false, delete: false, export: true, approve: false}
+          },
+          'payroll': {
+            submodules: ['salary details', 'salary revision'],
+            permissions: {view: true, create: false, update: false, delete: false, export: true, approve: false}
+          },
+          'separation': {
+            submodules: ['separation list'],
+            permissions: {view: true, create: true, update: false, delete: false, export: true, approve: false}
+          },
+          'document': {
+            permissions: {view: true, create: true, update: false, delete: false, export: true, approve: false},
+            submodules: []
+          }
+        };
+
         groups.forEach(group => {
           const groupName = group.name.toLowerCase();
-          let hasPermissions = false;
           
-          // For specific modules, employees get view, create, export
-          const employeeModules = [
-            'leave', 'payroll', 'attendance', 'transfer', 
-            'training', 'document', 'employee'
-          ];
-          
-          employeeModules.forEach(module => {
-            if (groupName.includes(module)) {
-              hasPermissions = true;
+          // Check if this group has specific configuration for employees
+          const matchedGroup = Object.keys(employeeSubmoduleAccess).find(key => 
+            groupName === key.toLowerCase().trim() || groupName.includes(key.toLowerCase().trim())
+          );
+
+          if (matchedGroup) {
+            const moduleConfig = employeeSubmoduleAccess[matchedGroup];
+            
+            // For groups with submodules
+            if (moduleConfig.submodules && moduleConfig.submodules.length > 0 && group.subGroups) {
+              let hasAllowedSubmodules = false;
+              
+              group.subGroups.forEach(subGroup => {
+                const subGroupName = subGroup.name.toLowerCase();
+                const isSubmoduleAllowed = moduleConfig.submodules.some(module => 
+                  subGroupName === module.toLowerCase().trim() || subGroupName.includes(module.toLowerCase())
+                );
+
+                if (isSubmoduleAllowed) {
+                  this.selectedMenuIds.push(subGroup.id);
+                  subGroup.permissions = {...moduleConfig.permissions};
+                  subGroup.selected = true;
+                  subGroup.hasAccess = true;
+                  hasAllowedSubmodules = true;
+                }
+              });
+              
+              if (hasAllowedSubmodules) {
+                this.selectedMenuIds.push(group.id);
+                group.selected = true;
+                group.hasAccess = true;
+              }
+            } 
+            // For groups without submodules (like document)
+            else if (!moduleConfig.submodules || moduleConfig.submodules.length === 0) {
+              this.selectedMenuIds.push(group.id);
+              group.selected = true;
+              group.hasAccess = true;
               if (group.permissions) {
-                group.permissions = {
-                  view: true,
-                  create: true,
-                  update: false,
-                  delete: false,
-                  export: true,
-                  approve: false
-                };
+                group.permissions = {...moduleConfig.permissions};
               }
               
               if (group.subGroups) {
                 group.subGroups.forEach(subGroup => {
                   this.selectedMenuIds.push(subGroup.id);
-                  subGroup.permissions = {
-                    view: true,
-                    create: true,
-                    update: false,
-                    delete: false,
-                    export: true,
-                    approve: false
-                  };
+                  subGroup.permissions = {...moduleConfig.permissions};
+                  subGroup.selected = true;
+                  subGroup.hasAccess = true;
                 });
               }
             }
-          });
-          
-          if (hasPermissions) {
-            this.selectedMenuIds.push(group.id);
           }
         });
+      } else if (roleUpper.includes('MANAGER')) {
+        // Manager specific permissions
+        const managerModuleAccess: {[key: string]: {permissions: any, submodules?: string[]}} = {
+          'Dashboard': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}},
+          'Organization': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}},
+          'Employee': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}},
+          'Leave': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}},
+          'Payroll': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}},
+          'Attendance': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}},
+          'Transfer': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}},
+          'Document': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}},
+          'Separation': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}},
+          'Access Control': {permissions: {view: false, create: false, update: false, delete: false, export: false, approve: false}},
+          'Training': {permissions: {view: true, create: true, update: false, delete: false, export: true, approve: true}}
+        };
+
+        this.selectedMenuIds = [];
+
+        groups.forEach(group => {
+          const groupName = group.name.toLowerCase();
+          const matchedGroupKey = Object.keys(managerModuleAccess).find(key =>
+            groupName === key.toLowerCase().trim() || groupName.includes(key.toLowerCase().trim())
+          );
+
+          if (matchedGroupKey) {
+            const moduleConfig = managerModuleAccess[matchedGroupKey];
+
+            if (group.permissions && (!group.subGroups || groupName.includes('access control'))) {
+              group.permissions = {...moduleConfig.permissions};
+              group.hasAccess = moduleConfig.permissions.view;
+              group.selected = moduleConfig.permissions.view;
+              if (group.selected) {
+                this.selectedMenuIds.push(group.id);
+              }
+            }
+
+            if (group.subGroups) {
+              group.subGroups.forEach(subGroup => {
+                if (groupName.includes('access control')) {
+                  subGroup.permissions = {view: false, create: false, update: false, delete: false, export: false, approve: false};
+                  subGroup.selected = false;
+                  subGroup.hasAccess = false;
+                } else {
+                  subGroup.permissions = {...moduleConfig.permissions};
+                  subGroup.hasAccess = moduleConfig.permissions.view;
+                  subGroup.selected = moduleConfig.permissions.view;
+                  if (subGroup.selected) {
+                    this.selectedMenuIds.push(subGroup.id);
+                  }
+                }
+              });
+              
+              if (!groupName.includes('access control')) {
+                group.hasAccess = true;
+                group.selected = true;
+                if (!this.selectedMenuIds.includes(group.id)) {
+                  this.selectedMenuIds.push(group.id);
+                }
+              }
+            }
+          }
+        });
+
+        this.selectedMenuIds = [...new Set(this.selectedMenuIds)];
       }
       
-      // Remove duplicates
       this.selectedMenuIds = [...new Set(this.selectedMenuIds)];
       this.permissionGroups.set([...groups]);
     }, 300);
   }
 
-  // Add this new method to get display text for selected menus
-  getMenuNames(menuIds: string[]): string {
-    return menuIds.map(id => this.getMenuName(id)).join(', ');
+  getMenuName(menuId: string): string {
+    for (const group of this.permissionGroups()) {
+      if (group.id === menuId) {
+        return group.name;
+      }
+      if (group.subGroups) {
+        for (const subGroup of group.subGroups) {
+          if (subGroup.id === menuId) {
+            return subGroup.name;
+          }
+        }
+      }
+    }
+    return 'Unknown Menu';
   }
 
   getSelectedMenusDisplay(): string {
     if (this.isMultiModuleSelection && this.selectedMenuIds.length > 0) {
-      const menuNames = this.getMenuNames(this.selectedMenuIds);
+      const menuNames = this.selectedMenuIds.map(id => this.getMenuName(id)).join(', ');
       const menuNameArray = menuNames.split(',');
       if (menuNameArray.length <= 3) {
         return menuNames;
@@ -646,473 +751,163 @@ export class RBACComponent implements OnInit {
     return 'No menu selected';
   }
 
-  toggleGroup(groupId: string) {
-    const groups = this.permissionGroups();
-    const group = groups.find(g => g.id === groupId);
-    if (group) {
-      group.expanded = !group.expanded;
-      this.permissionGroups.set([...groups]);
-    }
-  }
-
-  areAllPermissionsChecked(permissions: any): boolean {
-    return permissions.view && 
-           permissions.create && 
-           permissions.update && 
-           permissions.delete && 
-           permissions.export && 
-           (permissions.approve !== undefined ? permissions.approve : true);
-  }
-
-  toggleAllPermissions(groupId: string, subGroupId: string | undefined, checked: boolean) {
-    const groups = this.permissionGroups();
-    const groupIndex = groups.findIndex(g => g.id === groupId);
-    
-    if (groupIndex !== -1) {
-      const group = {...groups[groupIndex]};
-      
-      if (subGroupId && group.subGroups) {
-        // Update specific subgroup
-        group.subGroups = group.subGroups.map(sg => 
-          sg.id === subGroupId 
-            ? {
-                ...sg,
-                permissions: {
-                  view: checked,
-                  create: checked,
-                  update: checked,
-                  delete: checked,
-                  export: checked,
-                  ...(sg.permissions.approve !== undefined && { approve: checked })
-                }
-              }
-            : sg
-        );
-      } else if (!subGroupId && group.permissions) {
-        // Update group's direct permissions
-        group.permissions = {
-          view: checked,
-          create: checked,
-          update: checked,
-          delete: checked,
-          export: checked,
-          ...(group.permissions.approve !== undefined && { approve: checked })
-        };
-      }
-      
-      groups[groupIndex] = group;
-      this.permissionGroups.set([...groups]);
-    }
-  }
-
-  // Toggle a specific permission for all submodules in a group
-  togglePermissionForAllSubmodules(groupId: string, permissionType: string, checked: boolean) {
-    const groups = this.permissionGroups();
-    const groupIndex = groups.findIndex(g => g.id === groupId);
-    
-    if (groupIndex === -1) return;
-    
-    const group = {...groups[groupIndex]};
-    
-    if (group.subGroups?.length) {
-      // Update all sub-groups
-      group.subGroups = group.subGroups.map(sg => ({
-        ...sg,
-        permissions: {
-          ...sg.permissions,
-          [permissionType]: checked
-        }
-      }));
-    } else if (group.permissions) {
-      // Update group's direct permissions
-      group.permissions = {
-        ...group.permissions,
-        [permissionType]: checked
-      };
-    }
-    
-    groups[groupIndex] = group;
-    this.permissionGroups.set([...groups]);
-  }
-
-  // Check if a specific permission is checked for all submodules in a group
-  isPermissionCheckedForAllSubmodules(groupId: string, permissionType: string): boolean {
-    const group = this.permissionGroups().find(g => g.id === groupId);
-    if (!group) return false;
-    
-    // If there are sub-groups, check all of them
-    if (group.subGroups?.length) {
-      return group.subGroups.every(sg => 
-        sg.permissions[permissionType as keyof typeof sg.permissions] === true
-      );
-    }
-    
-    // If no sub-groups, check the group's direct permissions
-    return group.permissions?.[permissionType as keyof typeof group.permissions] === true;
-  }
-  
-  // Check if a specific permission is partially checked for submodules in a group
-  isPermissionIndeterminate(groupId: string, permissionType: string): boolean {
-    const group = this.permissionGroups().find(g => g.id === groupId);
-    if (!group) return false;
-    
-    // If there are no sub-groups, there's no partial state
-    if (!group.subGroups?.length) return false;
-    
-    const hasSomeChecked = group.subGroups.some(sg => 
-      sg.permissions[permissionType as keyof typeof sg.permissions] === true
-    );
-    const hasSomeUnchecked = group.subGroups.some(sg => 
-      sg.permissions[permissionType as keyof typeof sg.permissions] !== true
-    );
-    
-    return hasSomeChecked && hasSomeUnchecked;
-  }
-
-  // Check if any subgroup has approve permission
-  hasSubgroupWithApprove(group: any): boolean {
-    return group.subGroups && group.subGroups.some((sg: any) => sg.permissions.approve !== undefined);
-  }
-
-  getMenuName(menuId: string): string {
-    // First check in groups
-    for (const group of this.permissionGroups()) {
-      if (group.id === menuId) {
-        return group.name;
-      }
-      // Then check in subGroups
-      if (group.subGroups) {
-        for (const subGroup of group.subGroups) {
-          if (subGroup.id === menuId) {
-            return subGroup.name;
-          }
-        }
-      }
-    }
-    return 'Unknown Menu';
-  }
-
   savePermissions() {
-    const menusToSave = this.isMultiModuleSelection && this.selectedMenuIds.length > 0 
-      ? this.selectedMenuIds 
-      : (this.selectedMenuId ? [this.selectedMenuId] : []);
-
-    if (menusToSave.length === 0) {
-      Swal.fire('Error', 'Please select at least one menu', 'error');
-      return;
-    }
-
-    if (this.permissionType === 'TEMPORARY' && !this.expiryDate) {
-      Swal.fire('Error', 'Please select an expiry date for temporary permissions', 'error');
-      return;
-    }
+    if (!this.isEditMode || !this.userId) return;
 
     Swal.fire({
-      title: 'Are you sure?',
-      text: `Do you want to save permission changes for ${menusToSave.length} module(s)?`,
-      icon: 'question',
-      showCancelButton: true,
-      confirmButtonText: 'Yes, save changes',
-      cancelButtonText: 'Cancel',
-      showLoaderOnConfirm: true,
-      preConfirm: () => {
-        return new Promise((resolve) => {
-          resolve(true);
-        });
+      title: 'Saving Permissions',
+      text: 'Please wait while we save the permissions...',
+      allowOutsideClick: false,
+      didOpen: () => {
+        Swal.showLoading();
+      }
+    });
+
+    this.menuPermissionService.getUserPermissions(this.userId, false).subscribe({
+      next: (permissions) => {
+        this.existingPermissions.clear();
+        permissions.forEach(p => this.existingPermissions.set(p.menuId, p));
+        this.executeSaveOperations();
       },
-    }).then((result) => {
-      if (result.isConfirmed) {
-        if (this.isMultiModuleSelection) {
-          this.saveMultipleMenuPermissions(menusToSave);
-        } else {
-          // Handle single menu permission save as before
-          this.handleSingleMenuPermission();
-        }
+      error: () => {
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'Failed to load current permissions',
+          confirmButtonText: 'OK'
+        });
       }
     });
   }
 
-  private handleSingleMenuPermission() {
-    // First check if user has any existing permissions for the selected menu
-    this.menuPermissionService.getUserPermissions(this.userId!, false).subscribe({
-      next: (userPermissions) => {
-        // Check if user has any access to the selected module
-        const hasModuleAccess = userPermissions.some((permission: any) => 
-          permission.menuId === this.selectedMenuId
-        );
+  private executeSaveOperations() {
+    const groups = this.permissionGroups();
+    const saveOperations: Observable<any>[] = [];
+    
+    groups.forEach(group => {
+      if (group.subGroups && group.subGroups.length > 0) {
+        group.subGroups.forEach(subGroup => {
+          this.processPermissionSave(saveOperations, subGroup.id, subGroup.permissions, group.name);
+        });
+      } else if (group.permissions) {
+        this.processPermissionSave(saveOperations, group.id, group.permissions, group.name);
+      }
+    });
 
-        if (hasModuleAccess) {
-          // If user has access to the module, use PUT to update
-          this.updatePermissions('Save changes');
-        } else {
-          // If user doesn't have access to the module, use POST to create new permissions
-          this.createPermissions('Save changes');
-        }
+    if (saveOperations.length === 0) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'No Permissions',
+        text: 'No permissions to save',
+        confirmButtonText: 'OK'
+      });
+      return;
+    }
+
+    this.executeSequentially(saveOperations, 0);
+  }
+
+  private executeSequentially(operations: Observable<any>[], index: number) {
+    if (index >= operations.length) {
+      Swal.fire({
+        icon: 'success',
+        title: 'Success',
+        text: 'Permissions saved successfully',
+        timer: 2000,
+        showConfirmButton: false
+      });
+      
+      this.loadUserPermissions().then(() => {
+        this.isEditMode = false;
+      });
+      return;
+    }
+
+    operations[index].subscribe({
+      next: () => {
+        this.executeSequentially(operations, index + 1);
       },
       error: (error) => {
-        console.error('Error checking module access:', error);
-        Swal.fire('Error', 'Failed to check module access', 'error');
+        console.error(`Error saving permission ${index + 1}:`, error);
+        this.executeSequentially(operations, index + 1);
       }
     });
   }
 
-  // New method to save permissions for multiple menus
-  private saveMultipleMenuPermissions(menuIds: string[]) {
-    const savePromises = menuIds.map(menuId => {
-      return this.savePermissionsForMenu(menuId);
-    });
-
-    Promise.all(savePromises).then(
-      (results) => {
-        const successCount = results.filter(r => r !== null).length;
-        Swal.fire({
-          title: 'Success',
-          text: `Permissions saved successfully for ${successCount} module(s)`,
-          icon: 'success',
-          timer: 2000,
-          showConfirmButton: false
-        });
-        this.isEditMode = false;
-        this.isMultiModuleSelection = false;
-        this.selectedMenuIds = [];
-        this.loadUserPermissions();
-      },
-      (error) => {
-        console.error('Error saving permissions:', error);
-        Swal.fire('Error', 'Failed to save some permissions', 'error');
-      }
-    );
-  }
-
-  // Helper method to save permissions for a single menu
-  private savePermissionsForMenu(menuId: string): Promise<any> {
-    return new Promise((resolve, reject) => {
-      const selectedMenu = this.findMenuById(menuId);
-      
-      if (!selectedMenu) {
-        reject(new Error(`Menu ${menuId} not found`));
-        return;
-      }
-
-      const actionNames: string[] = [];
-      
-      if (selectedMenu.permissions) {
-        if (selectedMenu.permissions.view) actionNames.push('view');
-        if (selectedMenu.permissions.create) actionNames.push('create');
-        if (selectedMenu.permissions.update) actionNames.push('update');
-        if (selectedMenu.permissions.delete) actionNames.push('delete');
-        if (selectedMenu.permissions.export) actionNames.push('export');
-        if (selectedMenu.permissions.approve) actionNames.push('approve');
-      }
-      
-      if ('subGroups' in selectedMenu && selectedMenu.subGroups) {
-        selectedMenu.subGroups.forEach(subGroup => {
-          if (subGroup.permissions.view) actionNames.push('view');
-          if (subGroup.permissions.create) actionNames.push('create');
-          if (subGroup.permissions.update) actionNames.push('update');
-          if (subGroup.permissions.delete) actionNames.push('delete');
-          if (subGroup.permissions.export) actionNames.push('export');
-          if (subGroup.permissions.approve) actionNames.push('approve');
-        });
-      }
-
-      if (actionNames.length === 0) {
-        resolve(null); // Skip menus with no permissions
-        return;
-      }
-
-      const permissionData = {
-        userId: this.userId,
-        menuId: menuId,
-        menuName: selectedMenu.name,
-        actionNames: [...new Set(actionNames)],
-        permissionType: this.permissionType,
-        grantedBy: this.currentUser!.userId,
-        grantedByUsername: this.currentUser!.username,
-        expiryDate: this.permissionType === 'TEMPORARY' 
-          ? this.formatDateTime(this.expiryDate, this.expiryTime) 
-          : null,
-        reason: 'Initial setup for new user',
-        isActive: this.isActive
-      };
-
-      this.menuPermissionService.createMenuPermission(permissionData).subscribe({
-        next: (result) => resolve(result),
-        error: (error) => reject(error)
-      });
-    });
-  }
-
-  private createPermissions(reason: string) {
-    if (!this.currentUser) {
-      console.error('User not authenticated');
-      Swal.fire('Error', 'User not authenticated', 'error');
-      return;
-    }
-
-    if (!this.selectedMenuId) {
-      console.error('No menu selected');
-      Swal.fire('Error', 'No menu selected', 'error');
-      return;
-    }
-
-    const selectedMenu = this.findMenuById(this.selectedMenuId);
-    
-    if (!selectedMenu) {
-      console.error('Selected menu not found in createPermissions');
-      Swal.fire('Error', 'Selected menu not found', 'error');
+  private processPermissionSave(saveOperations: any[], menuId: string, permissions: any, groupName?: string) {
+    if (!this.userId || !this.currentUser) {
       return;
     }
 
     const actionNames: string[] = [];
     
-    if (selectedMenu.permissions) {
-      if (selectedMenu.permissions.view) actionNames.push('view');
-      if (selectedMenu.permissions.create) actionNames.push('create');
-      if (selectedMenu.permissions.update) actionNames.push('update');
-      if (selectedMenu.permissions.delete) actionNames.push('delete');
-      if (selectedMenu.permissions.export) actionNames.push('export');
-      if (selectedMenu.permissions.approve) actionNames.push('approve');
-    }
+    if (permissions.view) actionNames.push('view');
+    if (permissions.create) actionNames.push('create');
+    if (permissions.update) actionNames.push('update');
+    if (permissions.delete) actionNames.push('delete');
+    if (permissions.export) actionNames.push('export');
+    if (permissions.approve) actionNames.push('approve');
     
-    if ('subGroups' in selectedMenu && selectedMenu.subGroups) {
-      selectedMenu.subGroups.forEach(subGroup => {
-        if (subGroup.permissions.view) actionNames.push('view');
-        if (subGroup.permissions.create) actionNames.push('create');
-        if (subGroup.permissions.update) actionNames.push('update');
-        if (subGroup.permissions.delete) actionNames.push('delete');
-        if (subGroup.permissions.export) actionNames.push('export');
-        if (subGroup.permissions.approve) actionNames.push('approve');
-      });
-    }
-
-    if (actionNames.length === 0) {
-      Swal.fire('Error', 'Please select at least one permission', 'error');
-      return;
-    }
-
+    const existingPermission = this.existingPermissions.get(menuId);
+    const normalize = (arr: string[] | undefined) =>
+      (arr || []).map(a => a.toLowerCase()).sort();
+    const newActionsNorm = normalize(actionNames);
+    const oldActionsNorm = normalize(existingPermission?.actionNames);
+    
+    // Fix: Build permission data with proper structure
     const permissionData = {
       userId: this.userId,
-      menuId: this.selectedMenuId,
-      menuName: selectedMenu.name,
-      actionNames: [...new Set(actionNames)],
+      menuId: menuId,
+      menuName: groupName || this.getMenuName(menuId),
+      menuItem: null,
+      actionNames: actionNames,
       permissionType: this.permissionType,
       grantedBy: this.currentUser.userId,
       grantedByUsername: this.currentUser.username,
-      expiryDate: this.permissionType === 'TEMPORARY' 
-        ? this.formatDateTime(this.expiryDate, this.expiryTime) 
-        : null,
-      reason: reason,
-      isActive: this.isActive
+      grantedDate: existingPermission ? existingPermission.grantedDate : new Date().toISOString(),
+      expiryDate: this.formatDateTime(this.expiryDate, this.expiryTime),
+      reason: 'Updated via RBAC interface',
+      isActive: actionNames.length > 0 ? this.isActive : false, // Fix: Set isActive to false if no permissions
+      createdBy: this.currentUser.userId,
+      updatedBy: this.currentUser.userId
     };
 
-    this.menuPermissionService.createMenuPermission(permissionData).subscribe({
-      next: (newPermission) => {
-        Swal.fire({
-          title: 'Success',
-          text: 'Permissions saved successfully',
-          icon: 'success',
-          timer: 2000,
-          showConfirmButton: false
-        });
-        this.isEditMode = false;
-        this.loadUserPermissions();
-      },
-      error: (error) => {
-        console.error('Error saving permissions:', error);
-        Swal.fire('Error', 'Failed to save permissions', 'error');
+    // Fix: Handle different scenarios properly
+    if (existingPermission && existingPermission.permissionId) {
+      // Permission exists - always use UPDATE (PUT)
+      if (actionNames.length === 0) {
+        // All actions unselected for an existing permission, hard delete
+        saveOperations.push(
+          this.menuPermissionService.deleteMenuPermissionHard(existingPermission.permissionId)
+        );
+      } else {
+        const isUnchanged = newActionsNorm.length === oldActionsNorm.length &&
+          newActionsNorm.every((v, i) => v === oldActionsNorm[i]);
+        
+        if (!isUnchanged) {
+          saveOperations.push(
+            this.menuPermissionService.updateMenuPermission(
+              existingPermission.permissionId,
+              permissionData
+            )
+          );
+        }
       }
-    });
-  }
-
-  private updatePermissions(reason: string) {
-    if (!this.currentUser || !this.userId || !this.selectedMenuId) {
-      console.error('Missing required information:', {
-        hasUser: !!this.currentUser,
-        userId: this.userId,
-        selectedMenuId: this.selectedMenuId
+    } else if (actionNames.length > 0) {
+      // No existing permission but has new permissions - CREATE (POST)
+      console.log(`Creating new permission for menuId: ${menuId}`, {
+        actionNames,
+        userId: this.userId
       });
-      Swal.fire('Error', 'Missing required information', 'error');
-      return;
+      
+      saveOperations.push(
+        this.menuPermissionService.createMenuPermission({
+          ...permissionData,
+          permissionType: 'GRANT'
+        })
+      );
     }
-
-    const selectedMenu = this.findMenuById(this.selectedMenuId);
     
-    if (!selectedMenu) {
-      console.error('Selected menu not found in updatePermissions');
-      Swal.fire('Error', 'Selected menu not found', 'error');
-      return;
-    }
-
-    const actionNames: string[] = [];
-    
-    if (selectedMenu.permissions) {
-      if (selectedMenu.permissions.view) actionNames.push('view');
-      if (selectedMenu.permissions.create) actionNames.push('create');
-      if (selectedMenu.permissions.update) actionNames.push('update');
-      if (selectedMenu.permissions.delete) actionNames.push('delete');
-      if (selectedMenu.permissions.export) actionNames.push('export');
-      if (selectedMenu.permissions.approve) actionNames.push('approve');
-    }
-
-    if ('subGroups' in selectedMenu && selectedMenu.subGroups) {
-      selectedMenu.subGroups.forEach(subGroup => {
-        if (subGroup.permissions.view) actionNames.push('view');
-        if (subGroup.permissions.create) actionNames.push('create');
-        if (subGroup.permissions.update) actionNames.push('update');
-        if (subGroup.permissions.delete) actionNames.push('delete');
-        if (subGroup.permissions.export) actionNames.push('export');
-        if (subGroup.permissions.approve) actionNames.push('approve');
-      });
-    }
-
-    if (actionNames.length === 0) {
-      Swal.fire('Error', 'Please select at least one permission', 'error');
-      return;
-    }
-
-    const updateData = {
-      actionNames: [...new Set(actionNames)],
-      permissionType: this.permissionType,
-      expiryDate: this.permissionType === 'TEMPORARY' 
-        ? this.formatDateTime(this.expiryDate, this.expiryTime) 
-        : null,
-      reason: reason,
-      isActive: this.isActive,
-      grantedBy: this.currentUser.userId,
-      grantedByUsername: this.currentUser.username
-    };
-
-    // Use the correct service method
-    this.menuPermissionService.updateUserPermissions(
-      this.userId,
-      this.selectedMenuId,
-      updateData
-    ).subscribe({
-      next: () => {
-        Swal.fire({
-          title: 'Success',
-          text: 'Permissions updated successfully',
-          icon: 'success',
-          timer: 2000,
-          showConfirmButton: false
-        });
-        this.isEditMode = false;
-        this.loadUserPermissions();
-      },
-      error: (error) => {
-        console.error('Error updating permissions:', error);
-        Swal.fire('Error', 'Failed to update permissions', 'error');
-      }
-    });
-  }
-  
-  // Handle permission type change
-  onPermissionTypeChange() {
-    this.showExpiryDate = this.permissionType === 'TEMPORARY';
-    if (this.permissionType !== 'TEMPORARY') {
-      this.expiryDate = null;
-      this.expiryTime = '00:00';
-    }
+    // Fix: Don't create empty permissions for non-existing ones
   }
 }

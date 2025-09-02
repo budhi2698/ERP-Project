@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ViewChild, TemplateRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { NgbModal, NgbModule } from '@ng-bootstrap/ng-bootstrap';
@@ -7,6 +7,9 @@ import { finalize } from 'rxjs/operators';
 import { HttpClientModule } from '@angular/common/http';
 import { RouterModule } from '@angular/router';
 import Swal from 'sweetalert2';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
+
 
 @Component({
   selector: 'app-job-position',
@@ -17,7 +20,8 @@ import Swal from 'sweetalert2';
     NgbModule,
     HttpClientModule,
     FormsModule,
-    RouterModule
+    RouterModule,
+    AgGridModule
   ],
   providers: [JobPositionService],
   templateUrl: './job-position.component.html',
@@ -57,14 +61,39 @@ export class JobPositionComponent implements OnInit {
   // Search term
   searchTerm = '';
 
-  // Pagination
-  currentPage = 1;
-  itemsPerPage = 10;
+  // Pagination properties removed as AG Grid handles this
+  // currentPage = 1;
+  // itemsPerPage = 10;
 
   currentPositionId: string | null = null;
   modalRef: any;
   positionForm: FormGroup;
   orgId: string | null = null;
+
+  // AG Grid properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  rowData: Position[] = [];
+  columnDefs: ColDef[] = [];
+  
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+  
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event)
+  };
+
+  @ViewChild('positionModal') positionModalRef!: TemplateRef<any>; // Add ViewChild for the modal
 
   constructor(
     private fb: FormBuilder,
@@ -74,6 +103,7 @@ export class JobPositionComponent implements OnInit {
     this.positionForm = this.fb.group({
       orgId: [{value: this.orgId, disabled: false}, Validators.required],
       positionName: ['', [Validators.required, Validators.minLength(3)]],
+      positionCode: [{value: '', disabled: true}],
       gradeId: ['', Validators.required],
       skillRequirements: ['', Validators.required],
       reportingManagerPosition: [''],
@@ -82,6 +112,7 @@ export class JobPositionComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.initializeColumnDefs();
     this.loadPositions();
     this.loadOrganizations();
   }
@@ -232,87 +263,69 @@ export class JobPositionComponent implements OnInit {
   }
 
   applyFilters(): void {
-    this.filteredPositions = this.positions.filter(position => {
+    if (!this.gridApi) return;
+
+    // Apply quick filter for search term
+    this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+
+    // For other filters, re-filter the original data and set it as new rowData
+    let filteredData = this.positions.filter(position => {
       const matchesGrade = this.filterOptions.selectedGrades.size === 0 ||
                          (position.gradeName && this.filterOptions.selectedGrades.has(position.gradeName));
 
       const matchesPosition = this.filterOptions.selectedPositionNames.size === 0 ||
                             (position.positionName && this.filterOptions.selectedPositionNames.has(position.positionName));
-
-      const matchesSearch = !this.searchTerm ||
-                          (position.positionName && position.positionName.toLowerCase().includes(this.searchTerm.toLowerCase())) ||
-                          (position.positionCode && position.positionCode.toLowerCase().includes(this.searchTerm.toLowerCase()));
-
-      return matchesGrade && matchesPosition && matchesSearch;
+      return matchesGrade && matchesPosition;
     });
-
-    this.currentPage = 1; // Reset to first page when filters change
+    this.rowData = filteredData; // Update rowData with filtered data before quick filter
   }
 
-  get totalPages(): number {
-    return Math.ceil(this.filteredPositions.length / this.itemsPerPage);
-  }
-
-  get paginatedPositions(): Position[] {
-    const startIndex = (this.currentPage - 1) * this.itemsPerPage;
-    return this.filteredPositions.slice(startIndex, startIndex + this.itemsPerPage);
-  }
-
-  changePage(page: number): void {
-    if (page >= 1 && page <= this.totalPages) {
-      this.currentPage = page;
-    }
-  }
-
-  getPages(): number[] {
-    const pages: number[] = [];
-    const maxPages = 5; // Show max 5 page numbers in the pagination
-
-    if (this.totalPages <= maxPages) {
-      // If total pages are less than max pages, show all
-      for (let i = 1; i <= this.totalPages; i++) {
-        pages.push(i);
-      }
-    } else {
-      // Always include first page
-      pages.push(1);
-
-      // Calculate start and end of the middle section
-      let start = Math.max(2, this.currentPage - 1);
-      let end = Math.min(this.totalPages - 1, this.currentPage + 1);
-
-      // Adjust if we're near the start or end
-      if (this.currentPage <= 3) {
-        end = 3;
-      } else if (this.currentPage >= this.totalPages - 2) {
-        start = this.totalPages - 2;
-      }
-
-      // Add ellipsis if needed after first page
-      if (start > 2) {
-        pages.push(-1); // -1 represents ellipsis
-      }
-
-      // Add middle pages
-      for (let i = start; i <= end; i++) {
-        if (i > 1 && i < this.totalPages) {
-          pages.push(i);
-        }
-      }
-
-      // Add ellipsis if needed before last page
-      if (end < this.totalPages - 1) {
-        pages.push(-1); // -1 represents ellipsis
-      }
-
-      // Always include last page
-      if (this.totalPages > 1) {
-        pages.push(this.totalPages);
-      }
-    }
-
-    return pages;
-  }
+  // Removed manual pagination properties and methods
+  // get totalPages(): number {
+  //   return Math.ceil(this.filteredPositions.length / this.itemsPerPage);
+  // }
+  // get paginatedPositions(): Position[] {
+  //   const startIndex = (this.currentPage - 1) * this.itemsPerPage;
+  //   return this.filteredPositions.slice(startIndex, startIndex + this.itemsPerPage);
+  // }
+  // changePage(page: number): void {
+  //   if (page >= 1 && page <= this.totalPages) {
+  //     this.currentPage = page;
+  //   }
+  // }
+  // getPages(): number[] {
+  //   const pages: number[] = [];
+  //   const maxPages = 5; 
+  //   if (this.totalPages <= maxPages) {
+  //     for (let i = 1; i <= this.totalPages; i++) {
+  //       pages.push(i);
+  //     }
+  //   } else {
+  //     pages.push(1);
+  //     let start = Math.max(2, this.currentPage - 1);
+  //     let end = Math.min(this.totalPages - 1, this.currentPage + 1);
+  //     if (this.currentPage <= 3) {
+  //       end = 3;
+  //     } else if (this.currentPage >= this.totalPages - 2) {
+  //       start = this.totalPages - 2;
+  //     }
+  //     if (start > 2) {
+  //       pages.push(-1); 
+  //     }
+  //     for (let i = start; i <= end; i++) {
+  //       if (i > 1 && i < this.totalPages) {
+  //         pages.push(i);
+  //       }
+  //     }
+  //     if (end < this.totalPages - 1) {
+  //       pages.push(-1); 
+  //     }
+  //     if (this.totalPages > 1) {
+  //       pages.push(this.totalPages);
+  //     }
+  //   }
+  //   return pages;
+  // }
 
   private loadPositions(): void {
     this.isLoading = true;
@@ -326,16 +339,15 @@ export class JobPositionComponent implements OnInit {
             this.positions = response.data;
           } else {
             this.positions = [];
-
           }
-
+          this.rowData = [...this.positions]; // Set rowData for AG Grid
           // Apply any active filters to the new data
           this.applyFilters();
         },
         error: (error) => {
 
           this.positions = [];
-          this.filteredPositions = [];
+          this.rowData = []; // Set rowData for AG Grid
         }
       });
   }
@@ -344,12 +356,20 @@ export class JobPositionComponent implements OnInit {
     this.isEditing = false;
     this.currentPositionId = null;
     this.positionForm.reset();
-    this.modalRef = this.modalService.open(modal, { centered: true });
+    this.positionForm.get('positionCode')?.disable();
+    this.modalRef = this.modalService.open(modal, { 
+      centered: true,
+      size: 'lg',
+      backdrop: 'static',
+      keyboard: false
+    });
   }
 
-  openEditModal(modal: any, position: Position): void {
+  openEditModal(position: Position): void {
     this.isEditing = true;
     this.currentPositionId = position.positionId;
+    this.orgId = position.orgId; // Ensure orgId is set for loading grades
+    this.loadGrades(); // Load grades for the selected organization
     this.positionForm.patchValue({
       orgId: position.orgId,
       positionName: position.positionName,
@@ -357,10 +377,42 @@ export class JobPositionComponent implements OnInit {
       gradeId: position.gradeId,
       skillRequirements: position.skillRequirements,
       reportingManagerPosition: position.reportingManagerPosition,
-      successionPlanning: position.successionPlanning || '',
       jobDescription: position.jobDescription
     });
-    this.modalRef = this.modalService.open(modal, { centered: true });
+    this.positionForm.get('positionCode')?.enable();
+    this.modalRef = this.modalService.open(this.positionModalRef, { // Use ViewChild reference
+      centered: true,
+      size: 'lg',
+      backdrop: 'static',
+      keyboard: false
+    });
+  }
+
+  private generatePositionCode(positionName: string): string {
+    if (!positionName) return '';
+    
+    // Special case for Sales Executive
+    if (positionName.toLowerCase() === 'sales executive') {
+      return 'SE';
+    }
+    
+    // Remove special characters and split into words
+    const words = positionName.replace(/[^a-zA-Z0-9 ]/g, '').split(' ').filter(word => word.length > 0);
+    
+    // Take first letter of each word and join
+    let code = words.map(word => word[0].toUpperCase()).join('');
+    
+    // If the code is longer than 8 characters, truncate it
+    if (code.length > 8) {
+      code = code.substring(0, 8);
+    }
+    
+    // If the code is empty (unlikely), use a default
+    if (!code) {
+      code = 'POS' + Math.floor(1000 + Math.random() * 9000);
+    }
+    
+    return code;
   }
 
   savePosition(): void {
@@ -372,15 +424,21 @@ export class JobPositionComponent implements OnInit {
     }
 
     const formValue = this.positionForm.getRawValue();
+    
+    // Generate position code from position name if adding new position
+    const positionCode = this.isEditing && formValue.positionCode 
+      ? formValue.positionCode 
+      : this.generatePositionCode(formValue.positionName);
+    
     const positionData = {
       orgId: formValue.orgId,
       positionName: formValue.positionName,
-      positionCode: formValue.positionCode,
+      positionCode: positionCode,
       gradeId: formValue.gradeId,
       skillRequirements: formValue.skillRequirements,
       reportingManagerPosition: formValue.reportingManagerPosition,
-      successionPlanning: formValue.successionPlanning || '',
-      jobDescription: formValue.jobDescription
+      jobDescription: formValue.jobDescription,
+      successionPlanning: formValue.successionPlanning || '' // Add default empty string if not provided
     };
 
     const isEdit = this.isEditing && this.currentPositionId;
@@ -406,27 +464,28 @@ export class JobPositionComponent implements OnInit {
 
     operation.subscribe({
       next: () => {
-        // Close any open modals
+        // Close the modal first
         if (this.modalRef) {
           this.modalRef.close();
+          this.modalRef = null;
         }
-
+        
         // Show success message
         Swal.fire({
+          title: isEdit ? 'Success!' : 'Created!',
+          text: isEdit ? 'Position has been updated.' : 'New position has been created.',
           icon: 'success',
-          title: isEdit ? 'Updated!' : 'Created!',
-          text: `Position has been ${isEdit ? 'updated' : 'created'} successfully.`,
-          timer: 1500,
-          showConfirmButton: false
+          showConfirmButton: false,
+          timer: 1500
+        }).then(() => {
+          this.loadPositions();
         });
-        this.loadPositions();
-        this.closeModal();
       },
       error: (error) => {
         Swal.fire({
+          title: 'Error!',
+          text: error.error?.message || 'An error occurred while saving the position.',
           icon: 'error',
-          title: 'Error',
-          text: `Failed to ${isEdit ? 'update' : 'create'} position. ${error?.error?.message || 'Please try again.'}`,
           confirmButtonText: 'OK'
         });
       }
@@ -456,5 +515,100 @@ export class JobPositionComponent implements OnInit {
       confirmButtonText: 'Close',
       width: '600px'
     });
+  }
+
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.rowData = this.positions; // Set initial rowData
+  }
+
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      const position = event.data as Position;
+      
+      if (action === 'view') {
+        this.viewPosition(position);
+      } else if (action === 'edit') {
+        this.openEditModal(position); // Pass null for modal as it's dynamically fetched
+      } else if (action === 'delete') {
+        // Implement delete functionality if needed
+        // For now, let's just show a sweet alert
+        Swal.fire('Delete', `Delete ${position.positionName}? (Not implemented yet)`, 'info');
+      }
+    }
+  }
+
+  initializeColumnDefs(): void {
+    this.columnDefs = [
+      {
+        headerName: 'Organization',
+        field: 'organizationName',
+        sortable: true,
+        filter: true,
+        width: 150
+      },
+      {
+        headerName: 'Position Name',
+        field: 'positionName',
+        sortable: true,
+        filter: true,
+        flex: 1,
+        minWidth: 180
+      },
+      {
+        headerName: 'Position Code',
+        field: 'positionCode',
+        sortable: true,
+        filter: true,
+        width: 130
+      },
+      {
+        headerName: 'Grade',
+        field: 'gradeName',
+        sortable: true,
+        filter: true,
+        width: 150
+      },
+      {
+        headerName: 'Skills',
+        field: 'skillRequirements',
+        sortable: true,
+        filter: true,
+        width: 200
+      },
+      {
+        headerName: 'Actions',
+        field: 'actions',
+        sortable: false,
+        filter: false,
+        width: 150,
+        pinned: 'right',
+        cellRenderer: (params: any) => {
+          return `
+            <div class="action-buttons">
+              <button class="btn btn-sm btn-primary edit-btn" 
+                      data-action="view" 
+                      title="View Details">
+                <i class="bi bi-eye"></i>
+              </button>
+              <button class="btn btn-sm btn-info edit-btn" 
+                      data-action="edit" 
+                      title="Edit Position">
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button class="btn btn-sm btn-danger delete-btn" 
+                      data-action="delete" 
+                      title="Delete Position">
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+          `;
+        }
+      }
+    ];
   }
 }

@@ -1,4 +1,4 @@
-import { Component, Inject, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, Inject, OnInit, ChangeDetectorRef, ViewChild } from '@angular/core';
 import { JobPositionService } from '../../services/job-position.service';
 import { FormBuilder, FormGroup, Validators, FormArray, FormControl } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -9,6 +9,10 @@ import { SalaryComponentService, SalaryComponent } from '../../services/salary-c
 import { HttpClientModule } from '@angular/common/http';
 import { RouterModule, RouterLink, RouterLinkActive } from '@angular/router';
 import Swal from 'sweetalert2';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridReadyEvent, GridApi } from 'ag-grid-community';
+import { Observable, tap } from 'rxjs';
+
 
 interface SalaryComponentData {
   componentId: string;
@@ -35,7 +39,8 @@ interface SalaryComponentOption {
     FormsModule,
     ReactiveFormsModule,
     HttpClientModule,
-    RouterModule
+    RouterModule,
+    AgGridModule
   ],
   providers: [
     JobPositionService,
@@ -56,8 +61,9 @@ export class JobGradeComponent implements OnInit {
   showViewModal = false;
   isEditMode = false;
   viewGradeData: any = null;
-  currentPage = 1;
-  itemsPerPage = 10;
+  // Pagination properties removed as AG Grid handles this
+  // currentPage = 1;
+  // itemsPerPage = 10;
   isFilterOpen = false;
   showAllPositionNames = false;
   showAllGrades = false;
@@ -69,6 +75,29 @@ export class JobGradeComponent implements OnInit {
 
   form: FormGroup;
 
+  // AG Grid properties
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
+  private gridApi!: GridApi;
+  
+  rowData: Grade[] = [];
+  columnDefs: ColDef[] = [];
+  
+  defaultColDef: ColDef = {
+    resizable: true,
+    sortable: true,
+    filter: true
+  };
+  
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event)
+  };
+
   constructor(
     private fb: FormBuilder,
     private jobGradeService: JobGradeService,
@@ -78,12 +107,23 @@ export class JobGradeComponent implements OnInit {
   ) {
     this.form = this.fb.group({
       orgId: ['', Validators.required],
-      gradeName: ['', Validators.required],
+      gradeName: ['', [Validators.required]],
+      gradeCode: [{value: '', disabled: true}],
       minSalary: ['', [Validators.required, Validators.min(0)]],
       maxSalary: ['', [Validators.required, Validators.min(0)]],
       salaryRangeValid: [true],
       salaryComponents: this.fb.array([])
     }, { validators: this.salaryRangeValidator });
+
+    // Auto-generate grade code when grade name changes
+    this.form.get('gradeName')?.valueChanges.subscribe((name: string) => {
+      if (!this.isEditMode && name) {
+        const code = this.generateGradeCode(name);
+        this.form.patchValue({ gradeCode: code }, { emitEvent: false });
+      } else if (!this.isEditMode && !name) {
+        this.form.patchValue({ gradeCode: '' }, { emitEvent: false });
+      }
+    });
   }
 
   filterOptions = {
@@ -156,42 +196,40 @@ clearFilters(): void {
   // Export functionality removed as per user request
 
   ngOnInit(): void {
-    this.loadOrganizations();
-    this.loadAllGrades();
-    this.loadSalaryComponents();
-  }
-
-  loadOrganizations(): void {
-    this.jobPositionService.getOrganizations().subscribe({
-      next: (orgs) => {
-        this.organizations = orgs;
+    this.initializeColumnDefs();
+    this.loadOrganizations().subscribe({
+      next: () => {
+        this.loadAllGrades();
+        this.loadSalaryComponents();
       },
       error: (error) => {
-
-        this.errorMessage = 'Failed to load organizations';
+        console.error('Error loading initial data:', error);
       }
     });
+  }
+
+  loadOrganizations(): Observable<Organization[]> {
+    return this.jobPositionService.getOrganizations().pipe(
+      tap({
+        next: (orgs) => {
+          this.organizations = orgs;
+        },
+        error: (error) => {
+          this.errorMessage = 'Failed to load organizations';
+        }
+      })
+    );
   }
 
   onOrganizationSelect(orgId: string): void {
-    if (!orgId) return;
+    if (!orgId) {
+      this.form.patchValue({ orgId: '' });
+      this.applyFilters();
+      return;
+    }
 
-    this.jobGradeService.getGradesByOrganization(orgId).subscribe({
-      next: (grades) => {
-        this.grades = grades;
-        this.filteredGrades = [...grades];
-
-        // Clear the grade name and code when organization changes
-        this.form.patchValue({
-          gradeName: '',
-          gradeCode: ''
-        });
-      },
-      error: (error) => {
-        console.error('Error loading grades:', error);
-        this.errorMessage = 'Failed to load grades';
-      }
-    });
+    this.form.patchValue({ orgId: orgId });
+    this.applyFilters();
   }
 
   salaryRangeValidator(form: FormGroup) {
@@ -203,10 +241,12 @@ clearFilters(): void {
   loadAllGrades(): void {
     this.jobGradeService.getAllGrades().subscribe({
       next: (grades) => {
-        this.grades = grades;
-        this.filteredGrades = [...grades];
+        this.grades = grades.map(grade => {
+          const organization = this.organizations.find(org => org.orgId === grade.orgId);
+          return { ...grade, organizationName: organization ? organization.orgName : 'N/A' };
+        });
+        this.rowData = [...this.grades]; // Set rowData for AG Grid
         this.initializeFilters();
-        this.currentPage = 1;
       },
       error: (error) => {
         console.error('Error loading grades:', error);
@@ -230,79 +270,92 @@ clearFilters(): void {
   }
 
   applyFilters(): void {
-    let filtered = [...this.grades];
-    const searchTerm = this.searchQuery?.toLowerCase().trim() || '';
+    if (!this.gridApi) return;
 
-    // Apply search filter
-    if (searchTerm) {
-      filtered = filtered.filter(grade =>
-        (grade.gradeName?.toLowerCase().includes(searchTerm) ||
-         grade.gradeCode?.toLowerCase().includes(searchTerm) ||
-         grade.organizationName?.toLowerCase().includes(searchTerm))
-      );
-    }
+    // Apply quick filter for search query
+    this.gridApi.setGridOption('quickFilterText', this.searchQuery);
 
-    // Apply position name filters (mapped to gradeName)
-    if (this.filterOptions.selectedPositionNames.size > 0) {
-      filtered = filtered.filter(grade =>
-        grade.gradeName && this.filterOptions.selectedPositionNames.has(grade.gradeName)
-      );
-    }
+    // For other filters, re-filter the original data and set it as new rowData
+    let filteredData = this.grades.filter(grade => {
+      // Filter by selected organization from the form (if any)
+      const formOrgId = this.form.get('orgId')?.value;
+      const matchesOrganization = !formOrgId || grade.orgId === formOrgId;
 
-    // Apply grade filters (mapped to gradeCode)
-    if (this.filterOptions.selectedGrades.size > 0) {
-      filtered = filtered.filter(grade =>
-        grade.gradeCode && this.filterOptions.selectedGrades.has(grade.gradeCode)
-      );
-    }
+      // Apply position name filters (mapped to gradeName)
+      const positionNameMatch = this.filterOptions.selectedPositionNames.size === 0 ||
+                              (grade.gradeName && this.filterOptions.selectedPositionNames.has(grade.gradeName));
 
-    this.filteredGrades = filtered;
-    this.currentPage = 1;
+      // Apply grade filters (mapped to gradeCode)
+      const gradeCodeMatch = this.filterOptions.selectedGrades.size === 0 ||
+                           (grade.gradeCode && this.filterOptions.selectedGrades.has(grade.gradeCode));
+
+      return matchesOrganization && positionNameMatch && gradeCodeMatch;
+    });
+    this.rowData = filteredData; // Update rowData with filtered data before quick filter
   }
 
-  get totalPages(): number {
-    return Math.max(1, Math.ceil(this.filteredGrades.length / this.itemsPerPage));
-  }
-
-  get paginatedGrades(): Grade[] {
-    const start = (this.currentPage - 1) * this.itemsPerPage;
-    return this.filteredGrades.slice(start, start + this.itemsPerPage);
-  }
-
-  getPages(): number[] {
-    const pages: number[] = [];
-    const maxVisiblePages = 5;
-    let startPage = 1;
-    let endPage = this.totalPages;
-
-    if (this.totalPages > maxVisiblePages) {
-      const halfVisible = Math.floor(maxVisiblePages / 2);
-      startPage = Math.max(1, this.currentPage - halfVisible);
-      endPage = Math.min(this.totalPages, this.currentPage + halfVisible);
-
-      if (this.currentPage <= halfVisible) {
-        endPage = maxVisiblePages;
-      } else if (this.currentPage >= this.totalPages - halfVisible) {
-        startPage = this.totalPages - maxVisiblePages + 1;
-      }
-    }
-
-    for (let i = startPage; i <= endPage; i++) {
-      pages.push(i);
-    }
-
-    return pages;
-  }
-
-  changePage(page: number): void {
-    if (page >= 1 && page <= this.totalPages && page !== this.currentPage) {
-      this.currentPage = page;
-    }
-  }
+  // Removed manual pagination properties and methods
+  // get totalPages(): number {
+  //   return Math.max(1, Math.ceil(this.filteredGrades.length / this.itemsPerPage));
+  // }
+  // get paginatedGrades(): Grade[] {
+  //   const start = (this.currentPage - 1) * this.itemsPerPage;
+  //   return this.filteredGrades.slice(start, start + this.itemsPerPage);
+  // }
+  // getPages(): number[] {
+  //   const pages: number[] = [];
+  //   const maxVisiblePages = 5;
+  //   let startPage = 1;
+  //   let endPage = this.totalPages;
+  //   if (this.totalPages > maxVisiblePages) {
+  //     const halfVisible = Math.floor(maxVisiblePages / 2);
+  //     startPage = Math.max(1, this.currentPage - halfVisible);
+  //     endPage = Math.min(this.totalPages, this.currentPage + halfVisible);
+  //     if (this.currentPage <= halfVisible) {
+  //       endPage = maxVisiblePages;
+  //     } else if (this.currentPage >= this.totalPages - halfVisible) {
+  //       startPage = this.totalPages - maxVisiblePages + 1;
+  //     }
+  //   }
+  //   for (let i = startPage; i <= endPage; i++) {
+  //     pages.push(i);
+  //   }
+  //   return pages;
+  // }
+  // changePage(page: number): void {
+  //   if (page >= 1 && page <= this.totalPages && page !== this.currentPage) {
+  //     this.currentPage = page;
+  //   }
+  // }
 
   openModal(grade?: Grade): void {
     // Reset the form and clear any existing salary components
     this.form.reset();
+    
+    // Enable/disable grade code field based on edit mode
+    const gradeCodeControl = this.form.get('gradeCode');
+    if (grade) {
+      // Edit mode - enable the grade code field
+      gradeCodeControl?.enable();
+      this.isEditMode = true;
+      this.currentGrade = grade;
+      this.form.patchValue({
+        orgId: grade.orgId,
+        gradeName: grade.gradeName,
+        gradeCode: grade.gradeCode,
+        minSalary: grade.minSalary,
+        maxSalary: grade.maxSalary
+      });
+    } else {
+      // Add mode - disable the grade code field and generate a new one
+      gradeCodeControl?.disable();
+      this.isEditMode = false;
+      this.currentGrade = null;
+      // Generate a new grade code when opening the modal for a new grade
+      const code = this.generateGradeCode('');
+      this.form.patchValue({ gradeCode: code }, { emitEvent: false });
+    }
+    
     while (this.salaryComponentsArray.length) {
       this.salaryComponentsArray.removeAt(0);
     }
@@ -338,6 +391,7 @@ clearFilters(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.errorMessage = 'Please fill all required fields correctly';
+      console.error('Form is invalid:', this.form.errors);
       return;
     }
 
@@ -348,20 +402,35 @@ clearFilters(): void {
     const selectedOrg = this.organizations.find(org => org.orgId === this.form.get('orgId')?.value);
 
     // Get the selected salary components with their values
-    const salaryComponents = this.salaryComponentsArray.value.map((comp: any) => ({
-      componentId: comp.componentId,
-      componentValue: Number(comp.componentValue) || 0,
-      isVariable: comp.isVariable || null,
-      performanceLinked: comp.performanceLinked || null,
-      revisionCycle: comp.revisionCycle || null
-    }));
+    const salaryStructures = this.salaryComponentsArray.controls.length > 0 
+      ? this.salaryComponentsArray.controls.map(control => {
+          const comp = control.value;
+          return {
+            componentId: comp.componentId,
+            componentName: comp.componentName || 'Salary Component',
+            componentValue: Number(comp.componentValue) || 0,
+            isVariable: comp.isVariable === true,
+            performanceLinked: comp.performanceLinked === true,
+            revisionCycle: comp.revisionCycle || null,
+            componentType: comp.componentType || 'Earning'
+          };
+        })
+      : [{
+          componentId: 'default-salary',
+          componentName: 'Basic Salary',
+          componentValue: Number(this.form.get('minSalary')?.value) || 0,
+          isVariable: false,
+          performanceLinked: false,
+          revisionCycle: null,
+          componentType: 'Earning'
+        }]; // Default salary component if none provided
 
     // Prepare the request body according to the API specification
     const requestBody = {
       orgId: this.form.get('orgId')?.value,
       organizationName: selectedOrg?.orgName || '',
       gradeName: gradeName,
-      gradeCode: this.form.get('gradeCode')?.value,
+      gradeCode: this.form.get('gradeCode')?.value || `GRD-${Math.random().toString(36).substr(2, 5).toUpperCase()}`,
       minSalary: Number(this.form.get('minSalary')?.value) || 0,
       maxSalary: Number(this.form.get('maxSalary')?.value) || 0,
       progressionRules: null,
@@ -369,10 +438,9 @@ clearFilters(): void {
       performanceCriteria: null,
       nextGradeId: null,
       structureName: gradeName,
-      salaryComponents: salaryComponents
+      salaryRangeValid: true,
+      salaryStructures: salaryStructures  // The backend expects salary components in this field
     };
-
-
 
     const handleSuccess = (response: any) => {
       try {
@@ -389,7 +457,8 @@ clearFilters(): void {
         if (this.isEditMode && this.currentGrade) {
           const index = updatedGrades.findIndex(g => g.gradeId === savedGrade.gradeId);
           if (index !== -1) {
-            updatedGrades[index] = { ...savedGrade };
+            // Merge the savedGrade with the existing grade to preserve organizationName if not returned by API
+            updatedGrades[index] = { ...updatedGrades[index], ...savedGrade };
           } else {
             updatedGrades.unshift(savedGrade);
           }
@@ -406,8 +475,13 @@ clearFilters(): void {
             this.resetForm();
           });
         } else {
-          updatedGrades.unshift(savedGrade);
-          this.currentPage = 1;
+          // For new grades, ensure organizationName is populated from local data
+          const newGradeWithOrgName = {
+            ...savedGrade,
+            organizationName: selectedOrg?.orgName || savedGrade.organizationName || 'N/A'
+          };
+          updatedGrades.unshift(newGradeWithOrgName);
+          // this.currentPage = 1; // Removed manual pagination
 
           // Show success message for create
           Swal.fire({
@@ -419,17 +493,21 @@ clearFilters(): void {
           });
         }
 
-        this.grades = updatedGrades;
-        this.filteredGrades = [...updatedGrades];
+        this.grades = updatedGrades.map(grade => {
+          const organization = this.organizations.find(org => org.orgId === grade.orgId);
+          return { ...grade, organizationName: organization ? organization.orgName : 'N/A' };
+        });
+        this.rowData = [...this.grades]; // Update rowData for AG Grid
         this.errorMessage = '';
         this.closeModal();
         this.cdr.detectChanges();
 
-        setTimeout(() => {
-          this.grades = [...updatedGrades];
-          this.filteredGrades = [...updatedGrades];
-          this.cdr.markForCheck();
-        }, 100);
+        // Removed extra setTimeout as it causes flickering and is not necessary with current change detection
+        // setTimeout(() => {
+        //   this.grades = [...updatedGrades];
+        //   this.rowData = [...updatedGrades]; // Update rowData for AG Grid
+        //   this.cdr.markForCheck();
+        // }, 100);
 
       } catch (error) {
 
@@ -526,8 +604,8 @@ clearFilters(): void {
             if (this.grades) {
               this.grades = this.grades.filter((grade: Grade) => grade.gradeId !== gradeId);
             }
-            if (this.filteredGrades) {
-              this.filteredGrades = this.filteredGrades.filter((grade: Grade) => grade.gradeId !== gradeId);
+            if (this.rowData) {
+              this.rowData = this.rowData.filter((grade: Grade) => grade.gradeId !== gradeId);
             }
 
             this.errorMessage = '';
@@ -585,13 +663,109 @@ clearFilters(): void {
         this.errorMessage = 'Failed to load grade details';
       }
     });
-    if (this.grades && this.filteredGrades) {
-      setTimeout(() => {
-        this.grades = [...this.grades!];
-        this.filteredGrades = [...this.filteredGrades!];
-        this.cdr.markForCheck();
-      }, 0);
+    // Removed manual update of grades and filteredGrades as AG Grid handles this.
+    // if (this.grades && this.filteredGrades) {
+    //   setTimeout(() => {
+    //     this.grades = [...this.grades!];
+    //     this.filteredGrades = [...this.filteredGrades!];
+    //     this.cdr.markForCheck();
+    //   }, 0);
+    // }
+  }
+
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.rowData = this.grades; // Set initial rowData
+  }
+
+  onCellClicked(event: any): void {
+    const target = event.event.target as HTMLElement;
+    const actionButton = target.closest('.action-buttons button');
+    const grade = event.data as Grade;
+    
+    if (actionButton) {
+      const action = actionButton.getAttribute('data-action');
+      
+      if (action === 'view') {
+        this.viewGrade(grade);
+      } else if (action === 'edit') {
+        this.openModal(grade);
+      } else if (action === 'delete') {
+        this.deleteGrade(grade.gradeId);
+      }
     }
+  }
+
+  initializeColumnDefs(): void {
+    this.columnDefs = [
+      {
+        headerName: 'Organization',
+        field: 'organizationName',
+        sortable: true,
+        filter: true,
+        width: 150
+      },
+      {
+        headerName: 'Grade Name',
+        field: 'gradeName',
+        sortable: true,
+        filter: true,
+        flex: 1,
+        minWidth: 180
+      },
+      {
+        headerName: 'Grade Code',
+        field: 'gradeCode',
+        sortable: true,
+        filter: true,
+        width: 130
+      },
+      {
+        headerName: 'Min Salary',
+        field: 'minSalary',
+        sortable: true,
+        filter: true,
+        valueFormatter: params => params.value ? 'BTN ' + params.value.toLocaleString() : 'N/A',
+        width: 150
+      },
+      {
+        headerName: 'Max Salary',
+        field: 'maxSalary',
+        sortable: true,
+        filter: true,
+        valueFormatter: params => params.value ? 'BTN ' + params.value.toLocaleString() : 'N/A',
+        width: 150
+      },
+      {
+        headerName: 'Actions',
+        field: 'actions',
+        sortable: false,
+        filter: false,
+        width: 150,
+        pinned: 'right',
+        cellRenderer: (params: any) => {
+          return `
+            <div class="action-buttons">
+              <button class="btn btn-sm btn-primary edit-btn" 
+                      data-action="view" 
+                      title="View Details">
+                <i class="bi bi-eye"></i>
+              </button>
+              <button class="btn btn-sm btn-info edit-btn" 
+                      data-action="edit" 
+                      title="Edit Grade">
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button class="btn btn-sm btn-danger delete-btn" 
+                      data-action="delete" 
+                      title="Delete Grade">
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+          `;
+        }
+      }
+    ];
   }
 
   get salaryComponentsArray(): FormArray {
@@ -728,65 +902,6 @@ clearFilters(): void {
       }
     });
   }
-
-  /**
-   * Load all salary components from the service
-   */
-  loadSalaryComponents(): void {
-
-    this.salaryComponentService.getAllComponents().subscribe({
-      next: (response: any) => {
-
-        try {
-          let components: any[] = [];
-
-          // Handle different possible response formats
-          if (Array.isArray(response)) {
-            // Case 1: Response is directly an array
-            components = response;
-          } else if (response && Array.isArray(response.data)) {
-            // Case 2: Response has a data property that's an array
-            components = response.data;
-          } else if (response && response.data) {
-            // Case 3: Response has a data property that's a single object
-            components = [response.data];
-          }
-
-          if (components.length === 0) {
-            this.useFallbackData();
-            return;
-          }
-
-          // Map the API response to the expected format
-          this.availableSalaryComponents = components.map((comp: any) => ({
-            id: comp.componentId || comp.id || '',
-            name: comp.componentName || comp.name || 'Unnamed Component',
-            type: comp.componentType || comp.type || 'Fixed',
-            calculationBasis: comp.calculationBasis || '',
-            calculationFormula: comp.calculationFormula || null,
-            taxApplicable: comp.taxApplicable || false,
-            statutoryRequirement: comp.statutoryRequirement || false,
-            displayOrder: comp.displayOrder || 0
-          }));
-
-          // Sort components by displayOrder
-          this.availableSalaryComponents.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
-
-
-          // Force UI update
-          this.cdr.detectChanges();
-        } catch (error) {
-
-          this.useFallbackData();
-        }
-      },
-      error: (error) => {
-
-        this.useFallbackData();
-      }
-    });
-  }
-
   // Helper method to use fallback data
   private useFallbackData(): void {
     this.availableSalaryComponents = [
@@ -804,6 +919,54 @@ clearFilters(): void {
 
   }
 
+  /**
+   * Load all salary components from the service
+   */
+  loadSalaryComponents(): void {
+    this.salaryComponentService.getAllComponents().subscribe({
+      next: (response: any) => {
+        try {
+          let components: any[] = [];
+          // Handle different possible response formats
+          if (Array.isArray(response)) {
+            // Case 1: Response is directly an array
+            components = response;
+          } else if (response && Array.isArray(response.data)) {
+            // Case 2: Response has a data property that's an array
+            components = response.data;
+          } else if (response && response.data) {
+            // Case 3: Response has a data property that's a single object
+            components = [response.data];
+          }
+          if (components.length === 0) {
+            this.useFallbackData();
+            return;
+          }
+          // Map the API response to the expected format
+          this.availableSalaryComponents = components.map((comp: any) => ({
+            id: comp.componentId || comp.id || '',
+            name: comp.componentName || comp.name || 'Unnamed Component',
+            type: comp.componentType || comp.type || 'Fixed',
+            calculationBasis: comp.calculationBasis || '',
+            calculationFormula: comp.calculationFormula || null,
+            taxApplicable: comp.taxApplicable || false,
+            statutoryRequirement: comp.statutoryRequirement || false,
+            displayOrder: comp.displayOrder || 0
+          }));
+          // Sort components by displayOrder
+          this.availableSalaryComponents.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+          // Force UI update
+          this.cdr.detectChanges();
+        } catch (error) {
+          this.useFallbackData();
+        }
+      },
+      error: (error) => {
+        this.useFallbackData();
+      }
+    });
+  }
+
   // Helper method to get a form control from a form group
   getFormControl(group: any, controlName: string): FormControl {
     return group.get(controlName) as FormControl;
@@ -815,26 +978,28 @@ clearFilters(): void {
     );
   }
 
+  private generateGradeCode(gradeName: string): string {
+    // Generate a random alphabet (A-Z)
+    const randomAlphabet = String.fromCharCode(65 + Math.floor(Math.random() * 26));
+    // Generate a random number between 1 and 9
+    const randomNumber = Math.floor(Math.random() * 9) + 1;
+    
+    return `${randomAlphabet}${randomNumber}`;
+  }
   private resetForm(): void {
     // Reset the form
     this.form.reset();
 
-    // Clear the salary components array
-    while (this.salaryComponentsArray.length !== 0) {
-      this.salaryComponentsArray.removeAt(0);
-    }
-
-    // Reset other form-related properties
     this.isEditMode = false;
     this.currentGrade = null;
     this.errorMessage = '';
     this.selectedComponentId = '';
     this.showSalaryComponentForm = false;
 
-    // Reset the form's validation state
-    Object.keys(this.form.controls).forEach(key => {
-      const control = this.form.get(key);
-      control?.setErrors(null);
-    });
+    // Clear the form array
+    const salaryComponentsArray = this.form.get('salaryComponents') as FormArray;
+    while (salaryComponentsArray.length !== 0) {
+      salaryComponentsArray.removeAt(0);
+    }
   }
 }

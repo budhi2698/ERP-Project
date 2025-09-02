@@ -79,7 +79,6 @@
       <!-- Department Select (only for non-managers) -->
       <div class="filter-item">
         <select class="form-select form-select-sm h-100" [(ngModel)]="selectedDepartment" (change)="onDepartmentChange()">
-          <option value="All Departments">All Departments</option>
           <option *ngFor="let dept of departments" [value]="dept">{{ dept }}</option>
         </select>
       </div>
@@ -181,9 +180,24 @@
     </div>
 
     <!-- Error State -->
-    <div *ngIf="errorMessage" class="error-container">
-      <p>{{ errorMessage }}</p>
-      <button class="retry-btn" (click)="loadLeaveRequests()">Retry</button>
+    <div *ngIf="errorMessage" class="empty-state">
+      <table class="empty-table">
+        <thead>
+          <tr>
+            <th>Employee ID</th>
+            <th>Name</th>
+            <th>Start Date</th>
+            <th>End Date</th>
+            <th>Days</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td colspan="6" class="no-data">No data available</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
 
     <!-- Content -->
@@ -207,7 +221,7 @@
             <div class="employee-code">{{ leave.empCode }}</div>
             <div class="employee-details">
               <strong>{{ leave.name }}</strong>
-              <span>{{ leave.department }}</span>
+              <span>{{ leave.division }}</span>
             </div>
             <div class="leave-dates">{{ formatDisplayDate(leave.fromDate) }}</div>
             <div class="leave-dates">{{ formatDisplayDate(leave.toDate) }}</div>
@@ -275,12 +289,12 @@
             <div class="leave-reason">Reason</div>
             <div class="view-btn">Action</div>
           </div>
-          @for (leave of filteredLeaves; track leave.empId) {
+          @for (leave of filteredLeaves; track $index + '-' + (leave.id || leave.empId) + '-' + leave.fromDate) {
             <div class="leave-card">
               <div class="employee-code">{{ leave.empCode }}</div>
               <div class="employee-details">
                 <strong>{{ leave.name }}</strong>
-                <span>{{ leave.department }}</span>
+                <span>{{ leave.division }}</span>
               </div>
               <div class="leave-dates">{{ formatDisplayDate(leave.fromDate) }}</div>
               <div class="leave-dates">{{ formatDisplayDate(leave.toDate) }}</div>

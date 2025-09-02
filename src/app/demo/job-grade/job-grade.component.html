@@ -87,43 +87,21 @@
   </div>
 
   <!-- Grades Table -->
-  <div class="attendance-table" *ngIf="!isLoading && filteredGrades.length > 0">
-    <table>
-      <thead>
-        <tr>
-          <th>Grade Name</th>
-          <th>Grade Code</th>
-          <th>Min Salary</th>
-          <th>Max Salary</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let grade of paginatedGrades">
-          <td>{{ grade.gradeName || '--' }}</td>
-          <td>{{ grade.gradeCode || '--' }}</td>
-          <td>{{ (grade.minSalary | currency:'Nu. ':'symbol':'1.0-0') || '--' }}</td>
-          <td>{{ (grade.maxSalary | currency:'Nu. ':'symbol':'1.0-0') || '--' }}</td>
-          <td>
-            <div class="action-buttons">
-              <button class="view-btn" (click)="viewGrade(grade)" title="View">
-                <i class="ti ti-eye"></i>
-              </button>
-              <button class="edit-btn" (click)="openModal(grade)" title="Edit">
-                <i class="ti ti-edit"></i>
-              </button>
-              <button class="delete-btn" (click)="deleteGrade(grade.gradeId)" title="Delete">
-                <i class="ti ti-trash"></i>
-              </button>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+  <div class="ag-grid-container" *ngIf="!isLoading">
+    <ag-grid-angular
+      #agGrid
+      [columnDefs]="columnDefs"
+      [rowData]="rowData"
+      [defaultColDef]="defaultColDef"
+      [gridOptions]="gridOptions"
+      (gridReady)="onGridReady($event)"
+      class="ag-theme-alpine"
+    >
+    </ag-grid-angular>
   </div>
 
   <!-- Empty State -->
-  <div *ngIf="!isLoading && filteredGrades.length === 0 && !errorMessage" class="text-center py-5">
+  <div *ngIf="!isLoading && rowData.length === 0 && !errorMessage" class="text-center py-5">
     <div class="text-muted">
       <i class="bi bi-inbox display-4 d-block mb-3"></i>
       <p class="mb-2">No grades found.</p>
@@ -133,8 +111,8 @@
     </div>
   </div>
 
-  <!-- Pagination -->
-  <div class="simple-pagination" *ngIf="filteredGrades.length > itemsPerPage && !isLoading">
+  <!-- Pagination removed as AG Grid handles it -->
+  <!-- <div class="simple-pagination" *ngIf="filteredGrades.length > itemsPerPage && !isLoading">
     <button (click)="changePage(currentPage - 1)" [disabled]="currentPage === 1">
       <i class="ti ti-chevron-left"></i> Previous
     </button>
@@ -144,7 +122,7 @@
     <button (click)="changePage(currentPage + 1)" [disabled]="currentPage === totalPages">
       Next <i class="ti ti-chevron-right"></i>
     </button>
-  </div>
+  </div> -->
 
   <!-- Add/Edit Modal -->
   <div class="emp-att-modal modal fade" [class.show]="showModal" [style.display]="showModal ? 'block' : 'none'">
@@ -187,16 +165,15 @@
 
             <!-- Row 2 -->
             <div class="row g-3 mb-3">
-              <!-- <div class="col-md-6">
+              <div class="col-md-6" *ngIf="isEditMode">
                 <label class="emp-att-form-label form-label fw-medium">Grade Code</label>
                 <input type="text" class="form-control" formControlName="gradeCode" placeholder="Enter grade code">
                 <div *ngIf="form.get('gradeCode')?.invalid && form.get('gradeCode')?.touched"
                   class="emp-att-form-error text-danger small mt-1">
                   Grade code is required
                 </div>
-              </div> -->
-              <div class="row g-3 mb-3">
-                <div class="col-md-6">
+              </div>
+              <div class="col-md-6">
                   <label class="emp-att-form-label form-label fw-medium">Min Salary</label>
                   <input type="number" class="form-control" formControlName="minSalary" placeholder="Enter min salary">
                   <div *ngIf="form.get('minSalary')?.invalid && form.get('minSalary')?.touched"
@@ -213,11 +190,10 @@
                   </div>
                 </div>
               </div>
-            </div>
 
             <!-- Salary Components Section - Commented Out -->
-            <!--
-                        <div class="mb-4">
+            
+                        <!-- <div class="mb-4">
                             <h6 class="mb-3">Salary Components</h6>
 
                             <div *ngFor="let component of salaryComponentsArray.controls; let i = index" class="card mb-3">
@@ -264,8 +240,8 @@
                                     </div>
                                 </div>
                             </div>
-                        </div>
-                        -->
+                        </div> -->
+                    
 
             <!-- Salary Range Validation -->
             <div *ngIf="form.hasError('invalidSalaryRange')" class="alert alert-danger">
