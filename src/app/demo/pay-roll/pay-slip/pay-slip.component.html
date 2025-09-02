@@ -1,4 +1,3 @@
-<!-- payslip.component.html -->
 <div class="payslip-container">
   <!-- Loading State -->
   <div class="loading-container" *ngIf="isLoading">
@@ -8,9 +7,9 @@
   
   <!-- Error State -->
   <div class="error-container" *ngIf="errorMessage && !isLoading">
-    <h3 class="error-title"><i class="bi bi-exclamation-triangle-fill"></i> Error Loading Data</h3>
+    <h3 class="error-title"><i class="bi bi-exclamation-triangle"></i> Error Loading Data</h3>
     <p>{{ errorMessage }}</p>
-    <button class="btn btn-secondary" (click)="retry()" style="margin-left: 10px;">
+    <button class="btn btn-secondary" (click)="retry()">
       <i class="bi bi-arrow-clockwise"></i> Retry
     </button>
   </div>
@@ -18,146 +17,160 @@
   <!-- Payslip Data -->
   <div *ngIf="!isLoading && !errorMessage" class="payslip-content">
     <div class="action-buttons">
+       <button class="btn btn-secondary" (click)="goBack()">
+        <i class="bi bi-arrow-left"></i> Back to Dashboard
+      </button>
       <button class="btn btn-primary" (click)="printPayslip()">
         <i class="bi bi-printer"></i> Print Payslip
       </button>
-      <button class="btn btn-secondary" (click)="goBack()" style="margin-left: 10px;">
-        <i class="bi bi-arrow-left"></i> Back to Dashboard
-      </button>
+     
+      <!-- Auto Generate Salary Button -->
+      <!-- <button class="btn btn-success" (click)="autoGenerateSalary()" *ngIf="!salaryGenerated">
+        <i class="bi bi-cash-coin"></i> Auto Generate Salary
+      </button> -->
     </div>
     
-    <div class="payslip-header">
-      <div class="org-info">
-        <h2>{{ orgName }}</h2>
-        <h3>EMPLOYEE PAYSLIP</h3>
-      </div>
-      <div class="payslip-meta">
-        <p><strong>Salary Month:</strong> {{ formatMonthYear(salaryMonth) }}</p>
-        <p><strong>Generated Date:</strong> {{ generatedDate | date:'fullDate' }}</p>
-      </div>
-    </div>
-    
-    <div class="employee-details">
-      <div class="section-title">Employee Information</div>
-      <div class="employee-info-grid">
-        <div class="info-item">
-          <label>Employee Name:</label>
-          <span>{{ firstName }} {{ middleName }} {{ lastName }}</span>
+    <div class="payslip-card">
+      <div class="payslip-header">
+        <div class="org-info">
+          <h2>{{ orgName }}</h2>
+          <h3>EMPLOYEE PAYSLIP</h3>
         </div>
-        <div class="info-item">
-          <label>Designation:</label>
-          <span>{{ designation }}</span>
+        <div class="payslip-meta">
+          <p><strong>Generated Date:</strong> {{ generatedDate | date:'fullDate' }}</p>
         </div>
-        <div class="info-item">
-          <label>Department:</label>
-          <span>{{ department }}</span>
-        </div>
-        <div class="info-item">
-          <label>Employee Code:</label>
-          <span>{{ empCode }}</span>
-        </div>
-        <div class="info-item">
-          <label>CID Number:</label>
-          <span>{{ cid }}</span>
-        </div>
-        <div class="info-item">
-          <label>Nationality:</label>
-          <span>{{ nationality }}</span>
-        </div>
-        <div class="info-item">
-          <label>Gender:</label>
-          <span>{{ gender }}</span>
-        </div>
-        <div class="info-item">
-          <label>Hire Date:</label>
-          <span>{{ formatDate(hireDate) }}</span>
-        </div>
-      </div>
-    </div>
-    
-    <div class="salary-details">
-      <div class="earnings-section">
-        <div class="section-title">Earnings</div>
-        <table class="details-table">
-          <tr>
-            <td>Basic Salary</td>
-            <td class="amount">Nu. {{ formatCurrency(basicSalary) }}</td>
-          </tr>
-          <tr>
-            <td>Allowance</td>
-            <td class="amount">Nu. {{ formatCurrency(allowance) }}</td>
-          </tr>
-          <tr>
-            <td>Benefits</td>
-            <td class="amount">Nu. {{ formatCurrency(benefits) }}</td>
-          </tr>
-          <tr>
-            <td>Incentives</td>
-            <td class="amount">Nu. {{ formatCurrency(incentives) }}</td>
-          </tr>
-          <tr>
-            <td>Overtime</td>
-            <td class="amount">Nu. {{ formatCurrency(overtime) }}</td>
-          </tr>
-          <tr class="total-row">
-            <td><strong>Gross Salary</strong></td>
-            <td class="amount"><strong>Nu. {{ formatCurrency(grossSalary) }}</strong></td>
-          </tr>
-        </table>
       </div>
       
-      <div class="deductions-section">
-        <div class="section-title">Deductions</div>
-        <table class="details-table">
-          <tr>
-            <td>Tax Deducted at Source (TDS)</td>
-            <td class="amount">Nu. {{ formatCurrency(tds) }}</td>
-          </tr>
-          <tr>
-            <td>General Provident Fund (GPF)</td>
-            <td class="amount">Nu. {{ formatCurrency(gpf) }}</td>
-          </tr>
-          <tr>
-            <td>Group Insurance Scheme (GIS)</td>
-            <td class="amount">Nu. {{ formatCurrency(gis) }}</td>
-          </tr>
-          <tr>
-            <td>Leave Without Pay (LWP)</td>
-            <td class="amount">Nu. {{ formatCurrency(lwp) }}</td>
-          </tr>
-          <tr>
-            <td>Statutory Contributions</td>
-            <td class="amount">Nu. {{ formatCurrency(statutoryContributions) }}</td>
-          </tr>
-          <tr>
-            <td>Other Deductions</td>
-            <td class="amount">Nu. {{ formatCurrency(otherDeduction) }}</td>
-          </tr>
-          <tr class="total-row">
-            <td><strong>Total Deductions</strong></td>
-            <td class="amount"><strong>Nu. {{ formatCurrency(totalDeductions) }}</strong></td>
-          </tr>
-        </table>
+      <div class="employee-details">
+        <div class="section-title">Employee Information</div>
+        <div class="employee-info-grid">
+  <div class="info-item">
+    <label>Employee Name:</label>
+    <span>{{ firstName }} {{ middleName }} {{ lastName }}</span>
+  </div>
+  <div class="info-item">
+    <label>Designation:</label>
+    <span>{{ designation }}</span>
+  </div>
+  <div class="info-item">
+    <label>Department:</label>
+    <span>{{ department }}</span>
+  </div>
+  <div class="info-item">
+    <label>Employee Code:</label>
+    <span>{{ empCode }}</span>
+  </div>
+  <div class="info-item">
+    <label>CID Number:</label>
+    <span>{{ cid }}</span>
+  </div>
+  <div class="info-item">
+    <label>Nationality:</label>
+    <span>{{ nationality }}</span>
+  </div>
+  <div class="info-item">
+    <label>Gender:</label>
+    <span>{{ gender }}</span>
+  </div>
+  <div class="info-item">
+    <label>Hire Date:</label>
+    <span>{{ formatDate(hireDate) }}</span>
+  </div>
+</div>
       </div>
-    </div>
-    
-    <div class="net-pay-section">
-      <div class="net-pay-card">
-        <div class="net-amount">
-          <span class="label">Net Pay:</span>
-          <span class="value">Nu. {{ formatCurrency(netSalary) }}</span>
+      
+      <div class="salary-details-vertical">
+        <!-- Earnings Table -->
+        <div class="salary-section">
+          <div class="section-title">Earnings</div>
+          <table class="salary-table">
+            <thead>
+              <tr>
+                <th>Description</th>
+                <th class="text-right">Amount (Nu.)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Basic Salary</td>
+                <td class="amount text-right">{{ formatCurrency(basicSalary) }}</td>
+              </tr>
+              <tr>
+                <td>Allowance</td>
+                <td class="amount text-right">{{ formatCurrency(allowance) }}</td>
+              </tr>
+            <tfoot>
+              <tr class="total-row">
+                <td><strong>Gross Salary</strong></td>
+                <td class="amount text-right"><strong>{{ formatCurrency(grossSalary) }}</strong></td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
-        <div class="payment-details">
-          <p><strong>Payment Status:</strong> <span class="status-badge" [class]="paymentStatus.toLowerCase()">{{ paymentStatus }}</span></p>
-          <p><strong>Payment Reference:</strong> {{ paymentReference || 'N/A' }}</p>
-          <p><strong>Payment Date:</strong> {{ formatDate(paymentDate) }}</p>
+        
+        <!-- Deductions Table -->
+        <div class="salary-section">
+          <div class="section-title">Deductions</div>
+          <table class="salary-table">
+            <thead>
+              <tr>
+                <th>Description</th>
+                <th class="text-right">Amount (Nu.)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Tax Deducted at Source (TDS)</td>
+                <td class="amount text-right">{{ formatCurrency(tds) }}</td>
+              </tr>
+              <tr>
+                <td>General Provident Fund (GPF)</td>
+                <td class="amount text-right">{{ formatCurrency(gpf) }}</td>
+              </tr>
+              <tr>
+                <td>Group Insurance Scheme (GIS)</td>
+                <td class="amount text-right">{{ formatCurrency(gis) }}</td>
+              </tr>
+              <!-- <tr>
+                <td>Leave Without Pay (LWP)</td>
+                <td class="amount text-right">{{ formatCurrency(lwp) }}</td>
+              </tr> -->
+              <tr>
+                <td>Statutory Contributions</td>
+                <td class="amount text-right">{{ formatCurrency(statutoryContributions) }}</td>
+              </tr>
+              <tr>
+                <td>Other Deductions</td>
+                <td class="amount text-right">{{ formatCurrency(otherDeduction) }}</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="total-row">
+                <td><strong>Total Deductions</strong></td>
+                <td class="amount text-right"><strong>{{ formatCurrency(totalDeductions) }}</strong></td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </div>
-    </div>
-    
-    <div class="footer-notes">
-      <p>This is a computer-generated payslip and does not require a signature.</p>
-      <p>For any discrepancies, please contact the HR department within 7 days of receiving this payslip.</p>
+      
+      <div class="net-pay-section">
+        <div class="net-pay-card">
+          <div class="net-amount">
+            <div class="label">Net Pay:</div>
+            <div class="value">Nu. {{ formatCurrency(netSalary) }}</div>
+          </div>
+          <!-- Amount in words -->
+          <div class="amount-in-words" *ngIf="netSalary > 0">
+            <strong>In words:</strong> {{ convertNumberToWords(netSalary) }} Ngultrum Only
+          </div>
+        </div>
+      </div>
+      
+      <div class="footer-notes">
+        <p>This is a computer-generated payslip and does not require a signature.</p>
+        <p>For any discrepancies, please contact the HR department within 7 days of receiving this payslip.</p>
+      </div>
     </div>
   </div>
 </div>

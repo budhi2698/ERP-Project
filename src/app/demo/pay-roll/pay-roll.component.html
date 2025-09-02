@@ -1,14 +1,70 @@
 <div class="payroll-dashboard">
   <!-- Header Section -->
   <div class="dashboard-header">
-    <div class="header-text">
-      <h1>Employee Payroll</h1>
-      <p>Keep track employee salary on daily basis.</p>
+    <div class="header-content">
+      <div class="header-text">
+        <h1>Employee Payroll</h1>
+        <p>Keep track of employee salary on daily basis</p>
+      </div>
+      
+      <div class="header-actions">
+        <button class="btn-primary" (click)="generatePayroll()" [disabled]="isGeneratingPayroll">
+          <i class="bi" [class.bi-plus-circle]="!isGeneratingPayroll" [class.bi-arrow-repeat]="isGeneratingPayroll"></i>
+          {{ isGeneratingPayroll ? 'Generating...' : 'Generate Payroll' }}
+        </button>
+        
+        <button class="btn-secondary" (click)="exportPayroll()">
+          <i class="bi bi-box-arrow-up"></i>
+          Monthly Payroll
+        </button>
+        
+        <button class="btn-secondary" (click)="exportAllToExcel()">
+          <i class="bi bi-file-earmark-spreadsheet"></i>
+          Export All
+        </button>
+      </div>
     </div>
-    <button class="export-button" (click)="exportPayroll()">
-      <i class="bi bi-box-arrow-up"></i>
-      Generate Monthly Payroll
-    </button>
+  </div>
+
+  <!-- Popup for Revenue RT Number -->
+  <div class="popup-overlay" *ngIf="showRevenueRtPopup">
+    <div class="popup-container">
+      <div class="popup-header">
+        <h3>Generate Payroll</h3>
+        <button class="popup-close" (click)="cancelRevenueRtPopup()">&times;</button>
+      </div>
+      <div class="popup-content">
+        <p>Please enter the Revenue RT Number for payroll generation:</p>
+        <div class="form-group">
+          <label for="revenueRtNumber">Revenue RT Number:</label>
+          <input 
+            type="text" 
+            id="revenueRtNumber" 
+            [(ngModel)]="revenueRtNumber" 
+            placeholder="Enter Revenue RT Number"
+            class="form-control"
+            [disabled]="isSubmitting"
+          />
+        </div>
+      </div>
+      <div class="popup-actions">
+        <button 
+          class="btn-outline" 
+          (click)="cancelRevenueRtPopup()"
+          [disabled]="isSubmitting"
+        >
+          Cancel
+        </button>
+        <button 
+          class="btn-primary" 
+          (click)="submitRevenueRtNumber()"
+          [disabled]="isSubmitting || !revenueRtNumber"
+        >
+          <span *ngIf="isSubmitting" class="spinner"></span>
+          {{ isSubmitting ? 'Generating...' : 'Generate Payroll' }}
+        </button>
+      </div>
+    </div>
   </div>
 
   <hr class="header-divider">
@@ -17,104 +73,199 @@
   <div class="dashboard-content">
     <!-- Filters Section -->
     <div class="filters-section">
-      <!-- Branch, Department, Date Filters -->
-      <div class="filters-container">
+      <div class="filters-header">
+        <h3>Filters</h3>
+        <button class="btn-text" (click)="resetFilters()">
+          <i class="bi bi-arrow-repeat"></i>
+          Reset Filters
+        </button>
+      </div>
+      
+      <div class="filters-grid">
         <div class="filter-group">
-          <label>Branch</label>
-          <select [(ngModel)]="selectedBranch" (change)="onBranchChange()">
-            <option *ngFor="let branch of branches" [value]="branch.branchId">
+          <label for="branchSelect">Branch</label>
+          <select id="branchSelect" #branchSelect (change)="onBranchChange(branchSelect.value)">
+            <option value="">All Branches</option>
+            <option *ngFor="let branch of branches" [value]="branch.branchId" 
+                    [selected]="branch.branchId === selectedBranchId">
               {{ branch.branchName }}
             </option>
           </select>
         </div>
 
         <div class="filter-group">
-          <label>Department</label>
-          <select [(ngModel)]="selectedDepartment" (change)="applyFilters()">
-            <option *ngFor="let dept of filteredDepartments" [value]="dept.dept_id">
-              {{ dept.dept_name }}
+  <label for="deptSelect">Department 
+    <small>({{filteredDepartments.length}} available)</small>
+  </label>
+  <select id="deptSelect" #deptSelect (change)="onDepartmentChange(deptSelect.value)">
+    <option value="">All Departments</option>
+    <option *ngFor="let dept of filteredDepartments" [value]="dept.dept_id" 
+            [selected]="dept.dept_id === selectedDepartmentId">
+      {{ dept.dept_name }} ({{ dept.branch_id }})
+    </option>
+  </select>
+  <small *ngIf="filteredDepartments.length === 0 && selectedBranchId" class="text-warning">
+    No departments found for selected branch
+  </small>
+</div>
+
+        <div class="filter-group">
+          <label for="yearSelect">Year</label>
+          <select id="yearSelect" #yearSelect (change)="onYearChange(yearSelect.value)">
+            <option value="">Select Year</option>
+            <option *ngFor="let year of years" [value]="year" [selected]="year === selectedYear">
+              {{ year }}
             </option>
           </select>
         </div>
 
         <div class="filter-group">
-          <label>Year</label>
-          <select [(ngModel)]="selectedYear" (ngModelChange)="onYearChange($event)">
-            <option *ngFor="let y of years" [value]="y">{{ y }}</option>
+          <label for="monthSelect">Month</label>
+          <select id="monthSelect" #monthSelect (change)="onMonthChange(monthSelect.value)">
+            <option value="">Select Month</option>
+            <option *ngFor="let month of months" [value]="month.value" [selected]="month.value === selectedMonth">
+              {{ month.name }}
+            </option>
           </select>
         </div>
         
-        <div class="filter-group">
-          <label>Month</label>
-          <select [(ngModel)]="selectedMonth" (ngModelChange)="onMonthChange($event)">
-            <option *ngFor="let m of months" [value]="m.value">{{ m.name }}</option>
-          </select>
+        <div class="filter-group search-group">
+          <label for="searchInput">Search</label>
+          <div class="search-container">
+            <i class="search-icon bi bi-search"></i>
+            <input 
+              id="searchInput"
+              type="text" 
+              placeholder="Search employees or departments..." 
+              #searchInput 
+              (input)="onSearch(searchInput.value)" 
+              [value]="searchTerm"
+            >
+          </div>
         </div>
-      </div>
-
-      <!-- Search and Filter Buttons -->
-      <div class="search-filter-container">
-        <div class="search-container">
-          <i class="search-icon bi bi-search"></i>
-          <input type="text" placeholder="Search employees..." [(ngModel)]="searchQuery" (keyup.enter)="searchEmployees()">
-        </div>
-        <button class="filter-button">
-          <i class="bi bi-funnel"></i>
-          Advanced Filter
-        </button>
       </div>
     </div>
 
-    <!-- Data Table -->
-    <div class="table-section">
-      <div class="table-wrapper">
-        <table class="payroll-table">
-          <thead>
-            <tr>
-              <th>Employee ID</th>
-              <th>Employee</th>
-              <th>Department</th>
-              <th>Net Salary</th>
-              <th>Pay Month</th>
-              <th>Status</th>
-              <th>Over Time</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngIf="filteredEmployees.length === 0">
-              <td colspan="8" class="no-data">No data found for the selected criteria.</td>
-            </tr>
-            <tr *ngFor="let employee of filteredEmployees">
-              <td class="employee-id">{{ employee.empCode }}</td>
-              <td class="employee-name-cell">
-                <div class="employee-name">{{ employee.name }}</div>
-              </td>
-              <td class="department">{{ employee.department }}</td>
-              <td class="salary">Nu. {{ employee.netSalary }}</td>
-              <td class="pay-month">{{ employee.salaryMonth }}</td>
-              <td class="status-cell">
-                <span class="status-badge" [class.paid]="employee.status === 'active'" [class.unpaid]="employee.status !== 'active'">
-                  {{ getStatusText(employee.status) }}
-                </span>
-              </td>
-              <td class="overtime">{{ employee.overtime }}</td>
-              <td class="action-cell">
-                <div class="action-buttons">
-                  <button class="view-btn view-tds-btn" [routerLink]="['/view/tds', employee.id]" [queryParams]="{ year: selectedYear, month: selectedMonth }">
-                    View TDS
-                  </button>
-                 <button class="view-btn view-salary-btn" 
-        [routerLink]="['/view/pay-slip', employee.empId]"
-        [queryParams]="{ year: selectedYear, month: selectedMonth }">
-  View Payslip
-</button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <!-- Tabs Navigation -->
+    <div class="payroll-tabs">
+      <button [class.active]="activeTab === 'master'" (click)="navigateTo('master')" class="tab-button">
+        <i class="bi bi-table"></i> Payroll
+      </button>
+      <button [class.active]="activeTab === 'pay-letter'" (click)="navigateTo('pay-letter')" class="tab-button">
+        <i class="bi bi-file-earmark-text"></i> Pay Letter
+      </button>
+      <button [class.active]="activeTab === 'gis'" (click)="navigateTo('gis')" class="tab-button">
+        <i class="bi bi-geo-alt"></i> GIS
+      </button>
+      <button [class.active]="activeTab === 'department-pf'" (click)="navigateTo('department-pf')" class="tab-button">
+        <i class="bi bi-building"></i> Department PF
+      </button>
+      <button [class.active]="activeTab === 'Loan'" (click)="navigateTo('loan')" class="tab-button">
+        <i class="bi bi-coin"></i> Loan Repayment
+      </button>
+    </div>
+    
+    <!-- Content Area -->
+    <div class="content-area">
+      <!-- Show router outlet for non-master tabs -->
+      <div *ngIf="activeTab !== 'master'" class="tab-content">
+        <router-outlet></router-outlet>
       </div>
+
+      <!-- Show master content for master tab -->
+      <div *ngIf="activeTab === 'master'" class="master-content">
+        <!-- Detailed Salary Table -->
+        <div class="payroll-table-container">
+          <div class="table-header">
+            <h3>Payroll Details</h3>
+            <button class="btn-primary" (click)="exportPayrollWithFormat()">
+              <i class="bi bi-file-earmark-spreadsheet"></i>
+              Export Salary Sheet
+            </button>
+          </div>
+          
+          <div class="table-responsive">
+            <table class="payroll-table detailed-table">
+              <thead>
+                <tr>
+                  <th>Employee ID</th>
+                  <th>Employee</th>
+                  <th>Basic Pay</th>
+                  <th>Actual Pay</th>
+                  <th>Allowance</th>
+                  <th>Total Income</th>
+                  <th>P.Fund</th>
+                  <th>GIS</th>
+                  <th>Income for Taxation</th>
+                  <th>Net Income</th>
+                  <th>Salary Tax</th>
+                  <th>Health Tax</th>
+                  <th>Office Advance</th>
+                  <th>Bank Loan</th>
+                  <th>Recovery</th>
+                  <th>Net Pay</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                 <tr *ngFor="let payroll of filteredPayrolls" [class.processed]="payroll.paymentStatus === 'PROCESSED'"
+                    [class.pending]="payroll.paymentStatus === 'PENDING'">
+                  <td>{{ payroll.empCode }}</td>
+                  <td>{{ payroll.firstName }} {{payroll.middleName}} {{ payroll.lastName }}</td>
+                  <td>{{ payroll.basic | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.actualPay | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.allowance | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.grossSalary | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.gpf | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.gis | currency:'Nu. ' }}</td>
+                  <td>{{ calculateTaxableIncome(payroll) | currency:'Nu. ' }}</td>
+                  <td>{{ calculateNetIncome(payroll) | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.tds | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.healthTax | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.officeAdvance | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.loan | currency:'Nu. ' }}</td>
+                  <td>{{ getRecovery(payroll) | currency:'Nu. ' }}</td>
+                  <td>{{ payroll.netSalary | currency:'Nu. ' }}</td>
+                  <td>
+                    <span class="status-badge" [class.processed]="payroll.paymentStatus === 'PROCESSED'"
+                          [class.pending]="payroll.paymentStatus === 'PENDING'">
+                      {{ payroll.paymentStatus }}
+                    </span>
+                  </td>
+                  <td class="action-cell">
+                     <button class="view-btn view-tds-btn" 
+                            [routerLink]="['/view/tds', payroll.empId]" 
+                            [queryParams]="{ year: selectedYear, month: selectedMonth }">
+                      View TDS
+                    </button>
+                    <button class="view-btn view-salary-btn" 
+                            [routerLink]="['/view/pay-slip', payroll.empId]"
+                            [queryParams]="{ year: selectedYear, month: selectedMonth }">
+                      View Payslip
+                    </button>
+                  </td>
+                </tr>
+                <tr *ngIf="filteredPayrolls.length === 0 && !loading">
+                  <td colspan="19" class="no-data">
+                    <i class="bi bi-info-circle"></i>
+                    No payroll data available for the selected criteria
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="loading" *ngIf="loading">
+            <i class="bi bi-arrow-repeat spinner"></i> Loading payroll data...
+          </div>
+
+          <div class="error-message" *ngIf="error">
+            <i class="bi bi-exclamation-circle"></i> {{ error }}
+            <button class="btn-text" (click)="fetchPayrollData()">Retry</button>
+          </div>
+        </div>
+      </div> 
     </div>
   </div>
 </div>

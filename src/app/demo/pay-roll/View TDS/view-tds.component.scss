@@ -18,7 +18,34 @@
   margin-bottom: 20px;
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 }
+.export-buttons {
+  display: flex;
+  gap: 10px;
+}
 
+.btn-export {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.3s ease;
+}
+
+.btn-export.pdf {
+  background-color: #e74c3c;
+  color: white;
+}
+
+.btn-export.excel {
+  background-color: #27ae60;
+  color: white;
+}
+
+.btn-export:hover {
+  opacity: 0.9;
+  transform: translateY(-2px);
+}
 .header {
   text-align: center;
   font-size: 1.1rem;
