@@ -8,7 +8,7 @@ import { PayRollDetailComponent } from './demo/pay-roll/pay-roll-details/pay-rol
 import { AssetManagementComponent } from './demo/asset-management/asset-management.component';
 import { ReportComponent } from './demo/dashboard/report/report.component';
 import { CommanDashboardComponent } from './comman-dashboard/comman-dashboard.component';
-import { PaySlipComponent } from './demo/pay-roll/Pay-slip/pay-slip.component';
+import { PaySlipComponent } from './demo/pay-roll/pay-slip/pay-slip.component';
 import { ShiftManagementComponent } from './shift-management/shift-management.component';
 import { ManualAttendanceComponent } from './manual-attendance/manual-attendance.component';
 import { ManufacturingComponent } from './manufacturing/manufacturing.component';
@@ -117,7 +117,7 @@ export const routes: Routes = [
       },
       {
         path: 'pay-roll',
-        loadComponent: () => import('./demo/pay-roll/pay-roll.component').then((c) => c.PayRollComponent)
+        loadChildren: () => import('./demo/pay-roll/pay-roll.module').then(m => m.PayRollModule)
       },
       {
         path: 'pay-roll-detail/:id',
@@ -131,6 +131,10 @@ export const routes: Routes = [
         path: 'view/tds/:empId',
         loadComponent: () => import('./demo/pay-roll/View TDS/view-tds.component').then((c) => c.TDSComponent)
       },
+      {
+        path: 'salary-details',
+        loadComponent: () => import('./demo/pay-roll/salary-details/salary-details.component').then((c) => c.SalaryDetailsComponent)
+      },
       { path: 'view/pay-slip/:empId', component: PaySlipComponent },
       {
         path: 'pay-revision',
@@ -141,6 +145,22 @@ export const routes: Routes = [
         path: 'salary-view-details/:empId',
         component: SalaryViewDetailsComponent,
         runGuardsAndResolvers: 'always'
+      },
+      {
+        path: 'payment-letter',
+        loadComponent: () => import('./demo/pay-roll/payment-letter/payment-letter.component').then((c) => c.PaymentLetterComponent)
+      },
+      {
+        path: 'gis',
+        loadComponent: () => import('./demo/pay-roll/gis/gis.component').then((c) => c.GISComponent)
+      },
+      {
+        path: 'department-pf',
+        loadComponent: () => import('./demo/pay-roll/department-pf/department-pf.component').then((c) => c.DepartmentPfComponent)
+      },
+      {
+        path: 'loan',
+        loadComponent: () => import('./demo/pay-roll/loan-repay/loan-repay.component').then((c) => c.LoanRepayComponent)
       },
       {
         path: 'organizations/salarystructure',

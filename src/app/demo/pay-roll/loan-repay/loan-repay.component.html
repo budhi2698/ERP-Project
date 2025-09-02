@@ -1,0 +1,71 @@
+<div class="payment-letter-container">
+  <div class="header-section">
+    <h2><i class="fas fa-file-invoice-dollar"></i> Loan Payment Letters</h2>
+    <div class="controls">
+      <button (click)="exportToExcel()" class="export-btn" [disabled]="paymentLetters.length === 0">
+        <i class="fas fa-file-excel"></i> Export
+      </button>
+    </div>
+  </div>
+  
+  <!-- Loading overlay with 3-second minimum -->
+  <div class="loading-overlay" *ngIf="loading" [class.min-loading]="minLoading">
+    <div class="loading-content">
+      <div class="loading-spinner">
+        <div class="spinner-circle"></div>
+        <div class="spinner-circle"></div>
+        <div class="spinner-circle"></div>
+        <div class="spinner-circle"></div>
+      </div>
+      <p>Processing loan payment data...</p>
+      <div class="loading-progress">
+        <div class="progress-bar">
+          <div class="progress-fill" [style.width.%]="loadingProgress"></div>
+        </div>
+        <span>{{ loadingProgress }}%</span>
+      </div>
+    </div>
+  </div>
+  
+  <div class="status-section error" *ngIf="error && !loading">
+    <i class="fas fa-exclamation-triangle"></i>
+    <div class="error-details">
+      <p>{{ error }}</p>
+      <p>Please check if your API server is running and the endpoint is correct.</p>
+      <button class="retry-btn" (click)="loadData()">Try Again</button>
+    </div>
+  </div>
+  
+  <div class="table-responsive" *ngIf="!loading && paymentLetters.length > 0">
+    <table class="payment-letter-table">
+      <thead>
+       <tr>
+  <th>Employee ID</th>
+  <th>Name</th>
+  <th>Loan Account Number</th> <!-- Changed from Account Number -->
+  <th>Loan Amount (Nu)</th>
+</tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let letter of paymentLetters; let i = index">
+  <td>{{ letter.empCode }}</td>
+  <td>{{ letter.name }}</td>
+  <td>{{ letter.loanAccountNumber }}</td> <!-- Changed from accountNumber -->
+  <td>{{ letter.amount | currency:'Nu. ':'symbol':'1.0-0' }}</td>
+</tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td colspan="3" class="total-label">Total Loan Amount</td>
+          <td class="total-amount">{{ getTotalAmount() | currency:'Nu. ':'symbol':'1.0-0' }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  
+  <div class="no-data" *ngIf="!loading && paymentLetters.length === 0 && !error && dataLoaded">
+    <i class="fas fa-info-circle"></i>
+    <p>No loan payment data available for the selected month.</p>
+    <p>Try selecting a different month or check if payroll data has been processed.</p>
+  </div>
+</div>

@@ -1,0 +1,78 @@
+<div class="payment-letter-container">
+  <div class="header-section">
+    <div class="title-container">
+      <h2><i class="fas fa-file-invoice-dollar"></i> Payment Letters</h2>
+      <p class="subtitle">Manage and export employee payment data</p>
+    </div>
+    <div class="controls">
+      <button class="export-button" (click)="exportToExcel()" [disabled]="paymentLetters.length === 0">
+        <i class="fas fa-file-excel"></i> Export to Excel
+      </button>
+    </div>
+  </div>
+  
+  <div class="status-section loading" *ngIf="loading">
+    <div class="spinner-container">
+      <div class="loading-spinner"></div>
+      <p>Loading payment data...</p>
+    </div>
+  </div>
+  
+  <div class="status-section error" *ngIf="error && !loading">
+    <div class="error-icon">
+      <i class="fas fa-exclamation-circle"></i>
+    </div>
+    <div class="error-details">
+      <h3>Unable to Load Data</h3>
+      <p>{{ error }}</p>
+      <p>Please check if your API server is running and the endpoint is correct.</p>
+      <button class="retry-btn" (click)="loadData()">
+        <i class="fas fa-redo"></i> Try Again
+      </button>
+    </div>
+  </div>
+  
+  <div class="table-container" *ngIf="!loading && paymentLetters.length > 0">
+    <div class="table-header">
+      <p class="result-count">{{ paymentLetters.length }} records found</p>
+    </div>
+    <div class="table-responsive">
+      <table class="payment-letter-table">
+        <thead>
+          <tr>
+            <th>Employee ID</th>
+            <th>Name</th>
+            <th>Account Number</th>
+            <th class="text-right">Amount (Nu)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let letter of paymentLetters; let i = index" [class.even]="i % 2 === 0">
+            <td data-label="Employee ID">{{ letter.empCode }}</td>
+            <td data-label="Name">{{ letter.name }}</td>
+            <td data-label="Account Number">{{ letter.accountNumber }}</td>
+            <td data-label="Amount" class="text-right">{{ letter.amount | currency:'Nu. ':'symbol':'1.0-0' }}</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="3" class="total-label">Total Amount</td>
+            <td class="total-amount text-right">{{ getTotalAmount() | currency:'Nu. ':'symbol':'1.0-0' }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+  
+  <div class="status-section no-data" *ngIf="!loading && paymentLetters.length === 0 && !error && dataLoaded">
+    <div class="no-data-icon">
+      <i class="fas fa-database"></i>
+    </div>
+    <div class="no-data-content">
+      <h3>No Data Available</h3>
+      <p>No payment data available for the selected month.</p>
+      <p>Try selecting a different month or check if payroll data has been processed.</p>
+      <p *ngIf="branchId || departmentId || searchTerm" class="filter-note">Try clearing some filters to see more results.</p>
+    </div>
+  </div>
+</div>

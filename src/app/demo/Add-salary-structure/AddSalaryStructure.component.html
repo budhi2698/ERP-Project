@@ -137,132 +137,222 @@
 <ng-template #salaryStructureModal let-modal>
     <div class="modal-header bg-primary text-white">
         <h5 class="modal-title fw-bold">{{ isEditMode ? 'Edit' : 'Add New' }} Salary Structure</h5>
-        <button type="button" class="btn-close btn-close-white" (click)="modal.dismiss()" aria-label="Close"></button>
+        <button type="button" class="btn-close btn-close-white" (click)="closeModal(modal)" aria-label="Close"></button>
     </div>
     <div class="modal-body">
+        <!-- Step Indicators -->
+        <div class="step-indicators mb-4">
+            <div class="step" [class.active]="currentStep === 1" [class.completed]="currentStep > 1">
+                <span class="step-number">1</span>
+                <span class="step-label">Select Grade</span>
+            </div>
+            <div class="step" [class.active]="currentStep === 2" [class.completed]="currentStep > 2">
+                <span class="step-number">2</span>
+                <span class="step-label">Configure Components</span>
+            </div>
+            <div class="step" [class.active]="currentStep === 3">
+                <span class="step-number">3</span>
+                <span class="step-label">Review & Save</span>
+            </div>
+        </div>
+
         <form [formGroup]="form" (ngSubmit)="saveSalaryStructure()">
-            <div formArrayName="structures">
-                <div *ngFor="let structure of structures.controls; let i = index" [formGroupName]="i"
-                    class="structure-group mb-4 p-3 border rounded">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h6 class="mb-0">Structure #{{i + 1}}</h6>
-                        <button *ngIf="structures.length > 1" type="button" class="btn btn-sm btn-outline-danger"
-                            (click)="removeStructure(i)">
-                            <i class="bi bi-trash"></i> Remove
-                        </button>
+            <!-- Step 1: Grade Selection -->
+            <div *ngIf="currentStep === 1" class="step-content">
+                <div class="mb-3">
+                    <label for="gradeId" class="form-label">Select Grade *</label>
+                    <select class="form-select" id="gradeId" formControlName="gradeId"
+                        [class.is-invalid]="form.get('gradeId')?.invalid && form.get('gradeId')?.touched">
+                        <option value="">Select Grade</option>
+                        <option *ngFor="let grade of grades" [value]="grade.gradeId">
+                            {{ grade.gradeName }}
+                        </option>
+                    </select>
+                    <div *ngIf="form.get('gradeId')?.invalid && form.get('gradeId')?.touched" class="invalid-feedback">
+                        Grade is required
                     </div>
-
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label for="gradeId-{{i}}" class="form-label">Grade *</label>
-                            <select class="form-select" id="gradeId-{{i}}" formControlName="gradeId"
-                                [class.is-invalid]="structure.get('gradeId')?.invalid && structure.get('gradeId')?.touched">
-                                <option value="">Select Grade</option>
-                                <option *ngFor="let grade of grades" [value]="grade.gradeId">
-                                    {{ grade.gradeName }}
-                                </option>
-                            </select>
-                            <div *ngIf="structure.get('gradeId')?.invalid && structure.get('gradeId')?.touched"
-                                class="invalid-feedback">
-                                Grade is required
-                            </div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label for="componentId-{{i}}" class="form-label">Component *</label>
-                            <select class="form-select" id="componentId-{{i}}" formControlName="componentId"
-                                [class.is-invalid]="structure.get('componentId')?.invalid && structure.get('componentId')?.touched">
-                                <option value="">Select Component</option>
-                                <option *ngFor="let component of components" [value]="component.componentId">
-                                    {{ component.componentName }}
-                                </option>
-                            </select>
-                            <div *ngIf="structure.get('componentId')?.invalid && structure.get('componentId')?.touched"
-                                class="invalid-feedback">
-                                Component is required
-                            </div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label for="componentValue-{{i}}" class="form-label">Component Value *</label>
-                            <input type="number" class="form-control" id="componentValue-{{i}}"
-                                formControlName="componentValue" min="0" step="0.01"
-                                [class.is-invalid]="structure.get('componentValue')?.invalid && structure.get('componentValue')?.touched">
-                            <div *ngIf="structure.get('componentValue')?.errors?.['required'] && structure.get('componentValue')?.touched"
-                                class="invalid-feedback">
-                                Component value is required
-                            </div>
-                            <div *ngIf="structure.get('componentValue')?.errors?.['min']" class="invalid-feedback">
-                                Value must be positive
-                            </div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label for="revisionCycle-{{i}}" class="form-label">Revision Cycle</label>
-                            <select class="form-select" id="revisionCycle-{{i}}" formControlName="revisionCycle">
-                                <option value="">Select Revision Cycle</option>
-                                <option value="Monthly">Monthly</option>
-                                <option value="Quarterly">Quarterly</option>
-                                <option value="Half-Yearly">Half-Yearly</option>
-                                <option value="Yearly">Yearly</option>
-                            </select>
-                        </div>
-
-                        <div class="col-md-6">
-                            <div class="form-check form-switch mt-4 pt-2">
-                                <input class="form-check-input" type="checkbox" id="isVariable-{{i}}"
-                                    formControlName="isVariable">
-                                <label class="form-check-label" for="isVariable-{{i}}">
-                                    Is Variable Component
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <div class="form-check form-switch mt-4 pt-2">
-                                <input class="form-check-input" type="checkbox" id="performanceLinked-{{i}}"
-                                    formControlName="performanceLinked">
-                                <label class="form-check-label" for="performanceLinked-{{i}}">
-                                    Performance Linked
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label for="effectiveFrom-{{i}}" class="form-label">Effective From *</label>
-                            <input type="date" class="form-control" id="effectiveFrom-{{i}}"
-                                formControlName="effectiveFrom"
-                                [value]="structure.get('effectiveFrom')?.value | date:'yyyy-MM-dd'"
-                                [class.is-invalid]="structure.get('effectiveFrom')?.invalid && structure.get('effectiveFrom')?.touched">
-                            <div *ngIf="structure.get('effectiveFrom')?.errors?.['required'] && structure.get('effectiveFrom')?.touched"
-                                class="invalid-feedback">
-                                Effective from date is required
-                            </div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label for="effectiveTo-{{i}}" class="form-label">Effective To</label>
-                            <input type="date" class="form-control" id="effectiveTo-{{i}}"
-                                formControlName="effectiveTo">
-                            <div *ngIf="structure.get('effectiveTo')?.errors?.['dateRange']" class="invalid-feedback">
-                                Effective To date must be after Effective From date
-                            </div>
-                        </div>
-                    </div>
+                </div>
+                
+                <div class="d-flex justify-content-end">
+                    <button type="button" class="btn btn-primary" (click)="nextStep()" 
+                            [disabled]="!form.get('gradeId')?.value">
+                        Next <i class="bi bi-arrow-right ms-1"></i>
+                    </button>
                 </div>
             </div>
 
-            <div class="d-flex justify-content-between mt-3" *ngIf="showAddButton">
-  <button type="button" class="btn btn-outline-primary" (click)="addNewStructure()">
-    <i class="bi bi-plus-lg"></i> Add Another Structure
-  </button>
-</div>
+            <!-- Step 2: Component Configuration -->
+            <div *ngIf="currentStep === 2" class="step-content">
+                <div class="alert alert-info mb-3">
+                    <i class="bi bi-info-circle me-2"></i> Configure all salary components for grade: 
+                    <strong>{{ getGradeName(form.get('gradeId')?.value) }}</strong>
+                </div>
+                
+                <div class="components-container mb-4">
+                    <div class="table-responsive">
+                        <table class="table table-bordered">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Component</th>
+                                    <th>Value *</th>
+                                    <th>Calculation</th>
+                                    <th>Variable</th>
+                                    <th>Performance Linked</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr *ngFor="let component of components; let i = index" 
+                                    [class.table-primary]="component.isMandatory">
+                                    <td>
+                                        {{ component.componentName }}
+                                        <span *ngIf="component.isMandatory" class="text-danger">*</span>
+                                    </td>
+                                    <td>
+                                        <input type="number" class="form-control" 
+                                            [formControlName]="'componentValue_' + component.componentId"
+                                            min="0" step="0.01" 
+                                            (input)="calculateComponentValue(component, i)"
+                                            [class.is-invalid]="getComponentControl('componentValue_' + component.componentId)?.invalid && 
+                                            getComponentControl('componentValue_' + component.componentId)?.touched">
+                                        <div *ngIf="getComponentControl('componentValue_' + component.componentId)?.errors?.['required'] && 
+                                                getComponentControl('componentValue_' + component.componentId)?.touched" 
+                                            class="invalid-feedback d-block">
+                                            Value is required
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="input-group" *ngIf="i > 0">
+                                            <select class="form-select form-select-sm" 
+                                                [formControlName]="'calcBase_' + component.componentId"
+                                                (change)="updateCalculation(component)">
+                                                <option value="">Select Base</option>
+                                                <option *ngFor="let baseComp of components.slice(0, i)" 
+                                                    [value]="baseComp.componentId">
+                                                    {{ baseComp.componentName }}
+                                                </option>
+                                            </select>
+                                            <select class="form-select form-select-sm" style="max-width: 70px;"
+                                                [formControlName]="'calcOperator_' + component.componentId"
+                                                (change)="updateCalculation(component)">
+                                                <option value="+">+</option>
+                                                <option value="-">-</option>
+                                                <option value="*">×</option>
+                                                <option value="/">÷</option>
+                                                <option value="%">%</option>
+                                            </select>
+                                            <input type="number" class="form-control form-control-sm" 
+                                                [formControlName]="'calcValue_' + component.componentId"
+                                                step="0.01" (input)="updateCalculation(component)">
+                                        </div>
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" 
+                                                [formControlName]="'isVariable_' + component.componentId">
+                                        </div>
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" 
+                                                [formControlName]="'performanceLinked_' + component.componentId">
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                            <tfoot class="table-primary">
+                                <tr>
+                                    <th>Total</th>
+                                    <th colspan="4">{{ calculateTotal() | currency:'Nu':'symbol':'1.2-2' }}</th>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+                
+                <div class="d-flex justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary" (click)="previousStep()">
+                        <i class="bi bi-arrow-left me-1"></i> Back
+                    </button>
+                    <button type="button" class="btn btn-primary" (click)="nextStep()" 
+                            [disabled]="!areMandatoryComponentsFilled()">
+                        Next <i class="bi bi-arrow-right ms-1"></i>
+                    </button>
+                </div>
+            </div>
 
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" (click)="modal.dismiss()">Cancel</button>
-                <button type="submit" class="btn btn-primary" [disabled]="form.invalid">
-                    {{ isEditMode ? 'Update' : 'Save' }}
-                </button>
+            <!-- Step 3: Review and Additional Details -->
+            <div *ngIf="currentStep === 3" class="step-content">
+                <div class="alert alert-info mb-3">
+                    <i class="bi bi-info-circle me-2"></i> Review salary structure for grade: 
+                    <strong>{{ getGradeName(form.get('gradeId')?.value) }}</strong>
+                </div>
+                
+                <div class="review-table mb-4">
+                    <div class="table-responsive">
+                        <table class="table table-bordered">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Component</th>
+                                    <th>Value</th>
+                                    <th>Variable</th>
+                                    <th>Performance Linked</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr *ngFor="let component of components">
+                                    <td>{{ component.componentName }}</td>
+                                    <td>{{ getComponentControl('componentValue_' + component.componentId)?.value | currency:'Nu':'symbol':'1.2-2' }}</td>
+                                    <td>{{ getComponentControl('isVariable_' + component.componentId)?.value ? 'Yes' : 'No' }}</td>
+                                    <td>{{ getComponentControl('performanceLinked_' + component.componentId)?.value ? 'Yes' : 'No' }}</td>
+                                </tr>
+                            </tbody>
+                            <tfoot class="table-primary">
+                                <tr>
+                                    <th>Total</th>
+                                    <th colspan="3">{{ calculateTotal() | currency:'Nu':'symbol':'1.2-2' }}</th>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+                
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="revisionCycle" class="form-label">Revision Cycle</label>
+                        <select class="form-select" id="revisionCycle" formControlName="revisionCycle">
+                            <option value="">Select Revision Cycle</option>
+                            <option value="Monthly">Monthly</option>
+                            <option value="Quarterly">Quarterly</option>
+                            <option value="Half-Yearly">Half-Yearly</option>
+                            <option value="Yearly">Yearly</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="effectiveFrom" class="form-label">Effective From *</label>
+                        <input type="date" class="form-control" id="effectiveFrom" formControlName="effectiveFrom"
+                               [class.is-invalid]="form.get('effectiveFrom')?.invalid && form.get('effectiveFrom')?.touched">
+                        <div *ngIf="form.get('effectiveFrom')?.errors?.['required'] && form.get('effectiveFrom')?.touched" 
+                             class="invalid-feedback">
+                            Effective from date is required
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="effectiveTo" class="form-label">Effective To</label>
+                        <input type="date" class="form-control" id="effectiveTo" formControlName="effectiveTo">
+                        <div *ngIf="form.get('effectiveTo')?.errors?.['dateRange']" class="invalid-feedback">
+                            Effective To date must be after Effective From date
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="d-flex justify-content-between mt-4">
+                    <button type="button" class="btn btn-outline-secondary" (click)="previousStep()">
+                        <i class="bi bi-arrow-left me-1"></i> Back
+                    </button>
+                    <button type="submit" class="btn btn-primary" [disabled]="form.invalid">
+                        {{ isEditMode ? 'Update' : 'Save' }}
+                    </button>
+                </div>
             </div>
         </form>
     </div>

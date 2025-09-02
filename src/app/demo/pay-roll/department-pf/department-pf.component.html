@@ -1,0 +1,86 @@
+<div class="payment-letter-container">
+  <div class="header-section">
+    <div class="title-container">
+      <h2>Department PF</h2>
+      <p class="subtitle">Manage and export provident fund contribution data</p>
+    </div>
+    <div class="controls">
+      <button class="export-button" (click)="exportToExcel()" [disabled]="paymentLetters.length === 0">
+        <i class="fas fa-file-excel"></i> Export to Excel
+      </button>
+    </div>
+  </div>
+  
+  <div class="status-section loading" *ngIf="loading">
+    <div class="spinner-container">
+      <div class="loading-spinner"></div>
+      <p>Loading PF data...</p>
+    </div>
+  </div>
+  
+  <div class="status-section error" *ngIf="error">
+    <div class="error-icon">
+      <i class="fas fa-exclamation-circle"></i>
+    </div>
+    <div class="error-details">
+      <h3>Unable to Load Data</h3>
+      <p>{{ error }}</p>
+      <button class="retry-btn" (click)="loadData()">
+        <i class="fas fa-redo"></i> Try Again
+      </button>
+    </div>
+  </div>
+  
+  <div class="table-container" *ngIf="!loading && paymentLetters.length > 0">
+    <div class="table-header">
+      <p class="result-count">{{ paymentLetters.length }} records found</p>
+    </div>
+    <div class="table-responsive">
+      <table class="payment-letter-table">
+        <thead>
+          <tr>
+            <th>Employee ID</th>
+            <th>Name</th>
+            <th>CID No</th>
+            <th>PPF No</th>
+            <th class="text-right">Basic Pay</th>
+            <th class="text-right">Employer Contribution</th>
+            <th class="text-right">Employee Contribution</th>
+            <th class="text-right">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let letter of paymentLetters; let i = index" [class.even]="i % 2 === 0">
+            <td data-label="Employee ID">{{ letter.empCode }}</td>
+            <td data-label="Name">{{ letter.name }}</td>
+            <td data-label="CID No">{{ letter.cidNo }}</td>
+            <td data-label="PPF No">{{ letter.ppfNo }}</td>
+            <td data-label="Basic Pay" class="text-right">{{ letter.basicPay | number:'1.2-2' }}</td>
+            <td data-label="Employer Contribution" class="text-right">{{ letter.employerContribution | number:'1.2-2' }}</td>
+            <td data-label="Employee Contribution" class="text-right">{{ letter.employeeContribution | number:'1.2-2' }}</td>
+            <td data-label="Total" class="text-right">{{ letter.total | number:'1.2-2' }}</td>
+          </tr>
+          <!-- Totals row -->
+          <tr class="totals-row">
+            <td colspan="4" class="text-right"><strong>Total:</strong></td>
+            <td class="text-right"><strong>{{ getTotalBasicPay() | number:'1.2-2' }}</strong></td>
+            <td class="text-right"><strong>{{ getTotalEmployerContribution() | number:'1.2-2' }}</strong></td>
+            <td class="text-right"><strong>{{ getTotalEmployeeContribution() | number:'1.2-2' }}</strong></td>
+            <td class="text-right"><strong>{{ getGrandTotal() | number:'1.2-2' }}</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  
+  <div class="status-section no-data" *ngIf="!loading && paymentLetters.length === 0 && !error && dataLoaded">
+    <div class="no-data-icon">
+      <i class="fas fa-database"></i>
+    </div>
+    <div class="no-data-content">
+      <h3>No Data Available</h3>
+      <p>No PF data available for the selected month.</p>
+      <p *ngIf="branchId || departmentId || searchTerm" class="filter-note">Try clearing some filters to see more results.</p>
+    </div>
+  </div>
+</div>
