@@ -260,7 +260,7 @@
                       <th>Email</th>
                       <th>Primary Phone</th>
                       <th>Secondary Phone</th>
-                      <th>Emergency Contact</th>
+                      <!-- <th>Emergency Contact</th> -->
                     </tr>
                   </thead>
                   <tbody>
@@ -268,12 +268,12 @@
                       <td>{{ employee.contact?.email || 'Not Specified' }}</td>
                       <td>{{ employee.contact?.phonePrimary || 'Not Specified' }}</td>
                       <td>{{ employee.contact?.phoneSecondary || 'Not Specified' }}</td>
-                      <td>
+                      <!-- <td>
                         <span class="badge"
                           [ngClass]="employee.contact?.isEmergencyContact ? 'badge-success' : 'badge-success'">
                           {{ employee.contact?.isEmergencyContact ? 'Yes' : 'Yes' }}
                         </span>
-                      </td>
+                      </td> -->
                     </tr>
                   </tbody>
                 </table>
@@ -308,8 +308,8 @@
                       <th>Address Type</th>
                       <th>Address Line 1</th>
                       <th>Address Line 2</th>
-                      <th>Thromde/Dzongkhag</th>
-                      <th>Current</th>
+                      <th>Dzongkhag</th>
+                      <!-- <th>Current</th> -->
                     </tr>
                   </thead>
                   <tbody>
@@ -317,12 +317,15 @@
                       <td>{{ employee.address?.addressType || 'Not Specified' }}</td>
                       <td>{{ employee.address?.addressLine1 || 'Not Specified' }}</td>
                       <td>{{ employee.address?.addressLine2 || 'Not Specified' }}</td>
-                      <td>{{ employee.address?.thromde || employee.address?.dzongkhag || 'Not Specified' }}</td>
                       <td>
+                        <span *ngIf="employee.address?.dzongkhag"></span>
+                        {{ employee.address?.dzongkhag || 'Not Specified' }}
+                      </td>
+                      <!-- <td>
                         <span class="badge" [ngClass]="employee.address?.isCurrent ? 'badge-success' : 'badge-success'">
                           {{ employee.address?.isCurrent ? 'Yes' : 'Yes' }}
                         </span>
-                      </td>
+                      </td> -->
                     </tr>
                   </tbody>
                 </table>
@@ -387,6 +390,7 @@
 
                     <!-- Display additional educations if they exist -->
                     <tr *ngFor="let edu of employee?.additionalEducations">
+                      <td>{{ edu.qualificationType || 'Not Specified' }}</td>
                       <td>{{ edu.institutionName || 'Not Specified' }}</td>
                       <td>{{ edu.degreeName || 'Not Specified' }}</td>
                       <td>{{ edu.specialization || 'Not Specified' }}</td>

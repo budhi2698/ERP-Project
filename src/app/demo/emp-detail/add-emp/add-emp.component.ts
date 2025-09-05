@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormArray, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
@@ -69,7 +69,7 @@ interface Shift {
 
 interface Qualification {
   qualificationId?: string;
-  educationLevel: string;
+  qualificationType: string;
   schoolName?: string;
   institutionName?: string;
   degreeName?: string;
@@ -105,7 +105,9 @@ interface ApiEmployeeResponse {
     maxSalary: number;
     createdDate: string;
     modifiedDate: string;
-    profileImage?: string; // Add this line
+    profileImg?: string; // Add this line
+    profileImage?: string; // Alternative field name
+    mainQualificationId?: string; // Add this line to employee interface
   };
   contacts: any[];
   addresses: any[];
@@ -120,7 +122,8 @@ interface ApiEmployeeResponse {
   standalone: true,
   imports: [CommonModule, FormsModule, ReactiveFormsModule],
   templateUrl: './add-emp.component.html',
-  styleUrls: ['./add-emp.component.scss']
+  styleUrls: ['./add-emp.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush // Add this line
 })
 export class AddEmpComponent implements OnInit {
   // [All component properties remain the same as in the original code]
@@ -169,11 +172,10 @@ export class AddEmpComponent implements OnInit {
   previousEmployments: FormArray;
 
   // Profile upload state
-showProfileUploadModal = false;
-selectedProfileImage: File | null = null;
-profileImagePreview: string | ArrayBuffer | null = null;
-isUploadingProfile = false;
-
+  showProfileUploadModal = false;
+  selectedProfileImage: File | null = null;
+  profileImagePreview: string | ArrayBuffer | null = null;
+  isUploadingProfile = false;
 
   private readonly apiUrl = `${environment.apiUrl}/api/v1/employees`;
   private readonly deptApiUrl = `${environment.apiUrl}/api/v1/departments`;
@@ -201,7 +203,8 @@ isUploadingProfile = false;
     private fb: FormBuilder,
     private http: HttpClient,
     private router: Router,
-    private route: ActivatedRoute
+    private route: ActivatedRoute,
+    private cdr: ChangeDetectorRef // Inject ChangeDetectorRef
   ) {
     this.initializeForm();
     this.previousEmployments = this.fb.array([]);
@@ -213,12 +216,19 @@ isUploadingProfile = false;
       if (employeeId) {
         this.isEditMode = true;
         this.employeeId = employeeId;
-        console.log('AddEmpComponent: Received empId from route:', this.employeeId);
-        console.log('AddEmpComponent: isEditMode:', this.isEditMode);
       }
+      this.loadInitialData().then(() => {
+        if (this.isEditMode && this.employeeId) {
+          this.loadEmployeeData(this.employeeId);
+          this.employeeForm.get('empCode')?.disable();
+        } else {
+          this.loadNextEmpCode();
+          this.employeeForm.get('empCode')?.enable();
+        }
+        this.onEducationLevelChange(); // Ensure primary education fields are updated after form population
+        this.cdr.markForCheck(); // Mark for check after initial data load
+      });
     });
-    this.loadInitialData();
-    this.onEducationLevelChange();
     this.filteredDzongkhags = [...this.dzongkhags];
   }
 
@@ -241,11 +251,13 @@ isUploadingProfile = false;
       department: ['', Validators.required],
       position: [null, Validators.required],
       location: ['', Validators.required],
-      grade: ['', Validators.required],
-      shift: ['', Validators.required],
+      grade: [''],
+      shift: [''],
       employmentStatus: ['Active', Validators.required],
       email: ['', [Validators.required, Validators.email]],
+      emailSecondary: ['', Validators.email],
       phonePrimary: ['', [Validators.required, Validators.pattern(/^[0-9]+$/)]],
+      phoneSecondary: ['', Validators.pattern(/^[0-9]+$/)],
       contactId: [''],
       bankName: [''],
       accountNumber: [''],
@@ -255,6 +267,7 @@ isUploadingProfile = false;
       accountHolderName: [''],
       educationLevel: ['', Validators.required],
       schoolName: [''],
+      courseName: [''],
       institutionName: [''],
       degreeName: [''],
       specialization: [''],
@@ -281,165 +294,149 @@ isUploadingProfile = false;
     this.onNationalityChange();
     // Removed onEducationLevelChange call
   }
-// Profile upload methods
-private openProfileUploadModal(empId: string, empCode: string, details: any): void {
-  this.newEmployeeId = empId;
-  this.newEmployeeCode = empCode;
-  this.newEmployeeDetails = details;
-  
-  setTimeout(() => {
-    this.showProfileUploadModal = true;
-  }, 100);
-}
 
-closeProfileUploadModal(): void {
-  this.showProfileUploadModal = false;
-  this.selectedProfileImage = null;
-  this.profileImagePreview = null;
-  this.isUploadingProfile = false;
-}
-
-skipProfileUpload(): void {
-  this.closeProfileUploadModal();
-  this.openUserCreationModal(this.newEmployeeId!, this.newEmployeeCode, this.newEmployeeDetails);
-}
-
-triggerProfileInput(): void {
-  const fileInput = document.querySelector('input[type="file"][accept="image/*"]') as HTMLInputElement;
-  if (fileInput) {
-    fileInput.click();
+  // Profile upload methods
+  private openProfileUploadModal(empId: string, empCode: string, details: any): void {
+    this.newEmployeeId = empId;
+    this.newEmployeeCode = empCode;
+    this.newEmployeeDetails = details;
+    
+    setTimeout(() => {
+      this.showProfileUploadModal = true;
+      this.cdr.markForCheck(); // Mark for check after showing modal
+    }, 100);
   }
-}
 
-onProfileImageSelected(event: Event): void {
-  const target = event.target as HTMLInputElement;
-  if (target.files && target.files.length > 0) {
-    const file = target.files[0];
-    
-    // Validate file type
-    const validTypes = ['image/jpeg', 'image/png', 'image/gif'];
-    if (!validTypes.includes(file.type)) {
-      this.errorMessage = 'Please select a valid image file (JPG, PNG, or GIF)';
-      return;
-    }
-    
-    // Validate file size (2MB max)
-    if (file.size > 2 * 1024 * 1024) {
-      this.errorMessage = 'Image size must be less than 2MB';
-      return;
-    }
-    
-    this.selectedProfileImage = file;
-    this.errorMessage = '';
-    
-    // Create preview
-    const reader = new FileReader();
-    reader.onload = () => {
-      this.profileImagePreview = reader.result;
-    };
-    reader.readAsDataURL(file);
+  closeProfileUploadModal(): void {
+    this.showProfileUploadModal = false;
+    this.selectedProfileImage = null;
+    this.profileImagePreview = null;
+    this.isUploadingProfile = false;
+    this.cdr.markForCheck(); // Mark for check after closing modal
   }
-}
 
-removeProfileImage(): void {
-  this.selectedProfileImage = null;
-  this.profileImagePreview = null;
-}
-
-uploadProfileImage(): void {
-  if (!this.selectedProfileImage || !this.newEmployeeId) {
-    return;
+  skipProfileUpload(): void {
+    this.closeProfileUploadModal();
+    this.openUserCreationModal(this.newEmployeeId!, this.newEmployeeCode, this.newEmployeeDetails);
+    this.cdr.markForCheck(); // Mark for check after skipping upload
   }
-  
-  this.isUploadingProfile = true;
-  
-  const formData = new FormData();
-  formData.append('file', this.selectedProfileImage);
-  
-  // Add logging to see what we're sending
-  console.log('Uploading profile image:', {
-    employeeId: this.newEmployeeId,
-    fileName: this.selectedProfileImage.name,
-    fileSize: this.selectedProfileImage.size,
-    fileType: this.selectedProfileImage.type
-  });
-  
-  this.http.post(
-    `${this.apiUrl}/${this.newEmployeeId}/profile-picture`,
-    formData,
-    {
-      // Add observe: 'response' to get full response details
-      observe: 'response'
+
+  triggerProfileInput(): void {
+    const fileInput = document.querySelector('input[type="file"][accept="image/*"]') as HTMLInputElement;
+    if (fileInput) {
+      fileInput.click();
     }
-  ).pipe(
-    catchError((error: HttpErrorResponse) => {
-      console.error('Error uploading profile picture:', {
-        status: error.status,
-        statusText: error.statusText,
-        error: error.error,
-        url: error.url,
-        headers: error.headers
-      });
+  }
+
+  onProfileImageSelected(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    if (target.files && target.files.length > 0) {
+      const file = target.files[0];
       
-      // Extract more detailed error message
-      let errorMessage = 'Failed to upload profile picture. Please try again.';
-      
-      if (error.error) {
-        try {
-          // Try to parse the error response
-          const errorObj = typeof error.error === 'string' ? JSON.parse(error.error) : error.error;
-          errorMessage = errorObj.message || errorObj.error || errorMessage;
-        } catch (e) {
-          // If it's not JSON, use the raw error
-          errorMessage = typeof error.error === 'string' ? error.error : errorMessage;
-        }
+      // Validate file type
+      const validTypes = ['image/jpeg', 'image/png', 'image/gif'];
+      if (!validTypes.includes(file.type)) {
+        this.errorMessage = 'Please select a valid image file (JPG, PNG, or GIF)';
+        this.cdr.markForCheck(); // Mark for check on error
+        return;
       }
       
-      this.errorMessage = errorMessage;
-      this.isUploadingProfile = false;
-      return throwError(() => error);
-    })
-  ).subscribe({
-    next: (response: any) => {
-      console.log('Profile upload successful:', response);
-      this.isUploadingProfile = false;
-      this.closeProfileUploadModal();
+      // Validate file size (2MB max)
+      if (file.size > 2 * 1024 * 1024) {
+        this.errorMessage = 'Image size must be less than 2MB';
+        this.cdr.markForCheck(); // Mark for check on error
+        return;
+      }
       
-      // Show success message
-      Swal.fire({
-        title: 'Success!',
-        text: 'Profile picture uploaded successfully!',
-        icon: 'success',
-        confirmButtonText: 'OK',
-        confirmButtonColor: '#0d6efd'
-      });
+      this.selectedProfileImage = file;
+      this.errorMessage = '';
       
-      // Proceed to user creation
-      this.openUserCreationModal(this.newEmployeeId!, this.newEmployeeCode, this.newEmployeeDetails);
-    },
-    error: (error) => {
-      this.isUploadingProfile = false;
-      console.error('Profile upload failed:', {
-        status: error.status,
-        statusText: error.statusText,
-        error: error.error,
-        url: error.url
-      });
-      
-      // Show error but still allow to proceed to user creation
-      Swal.fire({
-        title: 'Upload Failed',
-        text: this.errorMessage || 'Failed to upload profile picture. You can try again later from the employee details page.',
-        icon: 'error',
-        confirmButtonText: 'Continue Anyway',
-        confirmButtonColor: '#0d6efd'
-      }).then(() => {
-        this.closeProfileUploadModal();
-        this.openUserCreationModal(this.newEmployeeId!, this.newEmployeeCode, this.newEmployeeDetails);
-      });
+      // Create preview
+      const reader = new FileReader();
+      reader.onload = () => {
+        this.profileImagePreview = reader.result;
+        this.cdr.markForCheck(); // Mark for check after preview loads
+      };
+      reader.readAsDataURL(file);
+      this.cdr.markForCheck(); // Mark for check after file selection
     }
-  });
-}
+  }
+
+  removeProfileImage(): void {
+    this.selectedProfileImage = null;
+    this.profileImagePreview = null;
+    this.cdr.markForCheck(); // Mark for check after removing image
+  }
+
+  uploadProfileImage(): void {
+    if (!this.selectedProfileImage || !this.newEmployeeId) {
+      return;
+    }
+    
+    this.isUploadingProfile = true;
+    this.cdr.markForCheck(); // Mark for check when starting upload
+    
+    const formData = new FormData();
+    formData.append('file', this.selectedProfileImage);
+    
+    this.http.post(
+      `${this.apiUrl}/${this.newEmployeeId}/profile-picture`,
+      formData,
+      {
+        // Add observe: 'response' to get full response details
+        observe: 'response'
+      }
+    ).pipe(
+      catchError((error: HttpErrorResponse) => {
+        let errorMessage = 'Failed to upload profile picture. Please try again.';
+        if (error.error) {
+          try {
+            const errorObj = typeof error.error === 'string' ? JSON.parse(error.error) : error.error;
+            errorMessage = errorObj.message || errorObj.error || errorMessage;
+          } catch (e) {
+            errorMessage = typeof error.error === 'string' ? error.error : errorMessage;
+          }
+        }
+        this.errorMessage = errorMessage;
+        this.isUploadingProfile = false;
+        this.cdr.markForCheck(); // Mark for check on upload error
+        return throwError(() => error);
+      })
+    ).subscribe({
+      next: (response: any) => {
+        this.isUploadingProfile = false;
+        this.closeProfileUploadModal();
+        this.cdr.markForCheck(); // Mark for check on upload success
+        
+        // Show success message
+        Swal.fire({
+          title: 'Success!',
+          text: 'Profile picture uploaded successfully!',
+          icon: 'success',
+          confirmButtonText: 'OK',
+          confirmButtonColor: '#0d6efd'
+        });
+        
+        // Proceed to user creation
+        this.openUserCreationModal(this.newEmployeeId!, this.newEmployeeCode, this.newEmployeeDetails);
+      },
+      error: (error) => {
+        this.isUploadingProfile = false;
+        this.cdr.markForCheck(); // Mark for check on upload error
+        Swal.fire({
+          title: 'Upload Failed',
+          text: this.errorMessage || 'Failed to upload profile picture. You can try again later from the employee details page.',
+          icon: 'error',
+          confirmButtonText: 'Continue Anyway',
+          confirmButtonColor: '#0d6efd'
+        }).then(() => {
+          this.closeProfileUploadModal();
+          this.openUserCreationModal(this.newEmployeeId!, this.newEmployeeCode, this.newEmployeeDetails);
+        });
+      }
+    });
+  }
+
   // [All other methods remain the same until formatDateForAPI]
 
   // CRITICAL FIX: Updated date formatting methods
@@ -453,7 +450,7 @@ uploadProfileImage(): void {
       
       return `${year}-${month}-${day}`;
     } catch (e) {
-      console.error('Date formatting error:', e);
+      // No console.error needed for date formatting error, handled by returning empty string
       return '';
     }
   }
@@ -462,12 +459,14 @@ uploadProfileImage(): void {
     if (this.employeeForm.invalid) {
       this.errorMessage = 'Please fill all required fields correctly.';
       this.employeeForm.markAllAsTouched();
+      this.cdr.markForCheck(); // Mark for check if form is invalid
       return;
     }
 
     this.showDzongkhagDropdown = false;
     this.isSaving = true;
     this.errorMessage = '';
+    this.cdr.markForCheck(); // Mark for check when saving starts
 
     const formValue = this.employeeForm.getRawValue();
 
@@ -476,12 +475,13 @@ uploadProfileImage(): void {
       if (!branchId && formValue.location) {
         throw new Error('Invalid location selected');
       }
-// PRESERVE EXISTING PROFILE IMAGE DURING UPDATES
-    let profileImage = formValue.profileImage;
-
-    // If we're in edit mode and no new image was selected, keep the existing one
-    if (this.isEditMode && this.currentEmployee?.profileImage && !profileImage) {
-      profileImage = this.currentEmployee.profileImage;
+// PROFILE IMAGE HANDLING - Must include in PUT request to preserve it
+    // Since backend only supports PUT (which replaces entire record), we must include profile image
+    let profileImageToPreserve = null;
+    
+    if (this.isEditMode) {
+      // Get the existing profile image from either field name
+      profileImageToPreserve = this.currentEmployee?.profileImg || this.currentEmployee?.profileImage;
     }
 
       let qualificationsPayload: any[] = [];
@@ -497,7 +497,7 @@ uploadProfileImage(): void {
           institutionName: isSchoolLevel 
             ? formValue.schoolName || ''
             : formValue.institutionName || '',
-          degreeName: isSchoolLevel ? '' : formValue.degreeName || '',
+          degreeName: isSchoolLevel ? (formValue.courseName || '') : formValue.degreeName || '',
           specialization: isSchoolLevel ? '' : formValue.specialization || '',
           yearOfCompletion: formValue.yearOfCompletion,
           certificateNumber: formValue.certificateNumber || undefined,
@@ -524,7 +524,7 @@ uploadProfileImage(): void {
             institutionName: isAdditionalSchoolLevel 
               ? educationGroup.get('schoolName')?.value || ''
               : educationGroup.get('institutionName')?.value || '',
-            degreeName: isAdditionalSchoolLevel ? '' : educationGroup.get('degreeName')?.value || '',
+            degreeName: isAdditionalSchoolLevel ? (educationGroup.get('courseName')?.value || '') : educationGroup.get('degreeName')?.value || '',
             specialization: isAdditionalSchoolLevel ? '' : educationGroup.get('specialization')?.value || '',
             yearOfCompletion: educationGroup.get('yearOfCompletion')?.value,
             certificateNumber: educationGroup.get('certificateNumber')?.value || undefined,
@@ -554,8 +554,12 @@ uploadProfileImage(): void {
           shiftId: formValue.shift,
           gradeId: formValue.grade,
           verificationStatus: 'Pending',
-           // ADD THIS LINE TO PRESERVE PROFILE IMAGE
-        ...(profileImage && { profileImage: profileImage }),
+           // Include profile image in PUT request to preserve it (PUT replaces entire record)
+           // Try both field names to ensure compatibility
+           ...(profileImageToPreserve && { 
+             profileImg: profileImageToPreserve,
+             profileImage: profileImageToPreserve 
+           })
         },
         contacts: [{
           ...(this.isEditMode && formValue.contactId && { contactId: formValue.contactId }),
@@ -565,9 +569,10 @@ uploadProfileImage(): void {
           phonePrimary: formValue.phonePrimary,
           phoneSecondary: formValue.phoneSecondary || '',
           email: formValue.email,
+          emailSecondary: formValue.emailSecondary || '',
           priorityLevel: 1,
           isEmergencyContact: false,
-          verificationStatus: 'Pending'
+          verificationStatus: 'Pending',
         }],
         addresses: [{
           ...(this.isEditMode && formValue.addressId && { addressId: formValue.addressId }),
@@ -598,58 +603,27 @@ uploadProfileImage(): void {
         approvalReference: formValue.approvalReference || '',
         processedBy: formValue.processedBy || '',
       };
+      
 
+      // Backend only supports PUT, so we need to include profile image in payload to preserve it
       const requestObservable = this.isEditMode
         ? this.http.put(`${this.apiUrl}/${this.employeeId}`, payload, this.httpOptions)
         : this.http.post(this.apiUrl, payload, this.httpOptions);
 
-      console.log('Sending payload:', JSON.stringify(payload, null, 2));
-      
       requestObservable
         .pipe(
           catchError((error: HttpErrorResponse) => {
-            console.error('Error saving employee:', error);
-            
-            let errorMessage = 'Failed to save employee. Please try again.';
-            const serverError = error.error;
-            
-            if (serverError) {
-              if (typeof serverError === 'string') {
-                errorMessage = serverError;
-              } else if (serverError.message) {
-                errorMessage = serverError.message;
-              } else if (serverError.error) {
-                errorMessage = serverError.error;
-              } else if (serverError.errors) {
-                const errorMessages = [];
-                for (const key in serverError.errors) {
-                  if (serverError.errors.hasOwnProperty(key)) {
-                    errorMessages.push(`${key}: ${serverError.errors[key]}`);
-                  }
-                }
-                errorMessage = errorMessages.join('\n');
-              }
-            }
-            
-            this.errorMessage = errorMessage || 'An unknown error occurred';
-            this.isSaving = false;
-            
-            return throwError(() => ({
-              status: error.status,
-              message: errorMessage,
-              error: serverError
-            }));
+            return throwError(() => error);
           })
         )
         .subscribe({
           next: (response: any) => {
             this.isSaving = false;
+            this.cdr.markForCheck(); // Mark for check on save success
             
             const generatedCode = response?.employee?.empCode || response?.empCode || 'N/A';
             const savedEmpId = response?.employee?.empId || response?.empId;
               
-            console.log('Employee saved successfully with code:', generatedCode);
-            
             if (savedEmpId) {
               if (this.isEditMode) {
                 this.isSweetAlertActive = true;
@@ -665,8 +639,10 @@ uploadProfileImage(): void {
                   willClose: () => {
                     this.router.navigate(['/emp-det']);
                     this.isSweetAlertActive = false;
+                    this.cdr.markForCheck(); // Mark for check after SweetAlert closes
                   }
                 });
+                this.handleProfileImagePreservation(savedEmpId); // Call here after update
               } else {
                 const employeeDetails = {
                 firstName: formValue.firstName,
@@ -680,21 +656,13 @@ uploadProfileImage(): void {
             }
           },
           error: (error: HttpErrorResponse) => {
-            console.error('Save failed with error:', error);
-            
-            if (error.status === 500) {
-              this.errorMessage = 'Server error occurred while saving employee. Please check the console for details.';
-            } else {
-              this.errorMessage = this.extractErrorMessage(error) || 'Failed to save employee. Please try again.';
-            }
-            
-            this.isSaving = false;
+            return throwError(() => error);
           }
         });
     } catch (error) {
       this.errorMessage = error instanceof Error ? error.message : 'An unexpected error occurred';
       this.isSaving = false;
-      console.error('Exception in saveEmployee:', error);
+      this.cdr.markForCheck(); // Mark for check on exception
     }
   }
 
@@ -733,6 +701,7 @@ uploadProfileImage(): void {
     const degreeNameControl = formGroup.get('degreeName');
     const specializationControl = formGroup.get('specialization');
     const yearOfCompletionControl = formGroup.get('yearOfCompletion');
+    const courseNameControl = formGroup.get('courseName');
 
     if (!schoolNameControl || !institutionNameControl || !degreeNameControl || !specializationControl || !yearOfCompletionControl) {
       return;
@@ -742,11 +711,13 @@ uploadProfileImage(): void {
     institutionNameControl.clearValidators();
     degreeNameControl.clearValidators();
     yearOfCompletionControl.clearValidators();
+    courseNameControl?.clearValidators(); // Clear validators for courseName
 
     schoolNameControl.updateValueAndValidity();
     institutionNameControl.updateValueAndValidity();
     degreeNameControl.updateValueAndValidity();
     yearOfCompletionControl.updateValueAndValidity();
+    courseNameControl?.updateValueAndValidity(); // Update validity for courseName
 
     if (formGroup === this.employeeForm) {
       this.showSchoolFields = (educationLevel === 'Secondary' || educationLevel === 'Higher Secondary');
@@ -756,15 +727,18 @@ uploadProfileImage(): void {
     if (educationLevel === 'Secondary' || educationLevel === 'Higher Secondary') {
       schoolNameControl.setValidators(Validators.required);
       yearOfCompletionControl.setValidators([Validators.required, Validators.min(1900), Validators.max(new Date().getFullYear())]);
+      courseNameControl?.setValidators(Validators.required); // Course name is required for school levels
 
       institutionNameControl.setValue('');
       degreeNameControl.setValue('');
       specializationControl.setValue('');
+      // For school level, courseName will be mapped to degreeName in payload
     } else if (educationLevel) {
       institutionNameControl.setValidators(Validators.required);
       degreeNameControl.setValidators(Validators.required);
       yearOfCompletionControl.setValidators([Validators.required, Validators.min(1900), Validators.max(new Date().getFullYear())]);
-      
+      courseNameControl?.setValue(''); // Clear courseName if not school level
+
       schoolNameControl.setValue('');
     }
 
@@ -772,16 +746,17 @@ uploadProfileImage(): void {
     institutionNameControl.updateValueAndValidity();
     degreeNameControl.updateValueAndValidity();
     yearOfCompletionControl.updateValueAndValidity();
+    courseNameControl?.updateValueAndValidity(); // Update validity for courseName
   }
   
   get educations(): FormArray {
     return this.employeeForm.get('educations') as FormArray;
   }
 
-  private loadInitialData(): void {
+  private loadInitialData(): Promise<void> {
     this.isLoading = true;
 
-    Promise.all([
+    return Promise.all([
       this.loadOrganizations(),
       this.loadBranches(),
       this.loadGrades(),
@@ -814,16 +789,14 @@ uploadProfileImage(): void {
           this.loadNextEmpCode();
           this.employeeForm.get('empCode')?.enable();
         }
-
-        this.onEducationLevelChange();
       })
-      .catch(() => {
+      .catch((error) => {
+        this.errorMessage = this.extractErrorMessage(error) || 'Failed to load initial data. Please try again.';
         this.isLoading = false;
       });
   }
 
   private loadEmployeeData(empId: string): void {
-    console.log('AddEmpComponent: Loading employee data for empId:', empId);
     this.isLoading = true;
     this.http.get<ApiEmployeeResponse>(`${this.apiUrl}/${empId}`, this.httpOptions)
       .pipe(
@@ -836,83 +809,109 @@ uploadProfileImage(): void {
       .subscribe({
         next: (response) => {
           this.currentEmployee = response.employee;
-          console.log('AddEmpComponent: Employee data received for populating form:', response.employee);
           this.populateForm(response);
           this.isLoading = false;
         },
         error: (error) => {
-          console.error('Error loading employee data:', error);
           this.isLoading = false;
         }
       });
   }
 
   private populateForm(employeeData: ApiEmployeeResponse): void {
-  const employee = employeeData.employee;
-  const contact = employeeData.contacts[0] || {};
-  const address = employeeData.addresses[0] || {};
-  const bankDetail = employeeData.bankDetails[0] || {};
-  const primaryQualification = employeeData.qualifications[0] || {};
+    const employee = employeeData.employee;
+    const contact = employeeData.contacts[0] || {};
+    const address = employeeData.addresses[0] || {};
+    const bankDetail = employeeData.bankDetails[0] || {};
+    let qualifications: Qualification[] = employeeData.qualifications || [];
+    let primaryQualification: Qualification | undefined;
+    let otherQualifications: Qualification[] = [];
 
-  this.employeeForm.patchValue({
-    empCode: employee.empCode || '',
-    empId: employee.empId || '',
-    nationality: employee.nationality || 'Bhutanese',
-    cidNumber: employee.cidNumber,
-    firstName: employee.firstName,
-    middleName: employee.middleName,
-    lastName: employee.lastName,
-    dateOfBirth: this.formatDateForInput(employee.dateOfBirth),
-    gender: employee.gender,
-    maritalStatus: employee.maritalStatus,
-    organization: employee.orgId,
-    hireDate: this.formatDateForInput(employee.hireDate),
-    employmentType: employee.employmentType,
-    department: employee.deptId,
-    position: employee.positionId,
-    location: this.branches.find(b => b.branchId === employee.branchId)?.branchName || '',
-    grade: employee.gradeId,
-    shift: employee.shiftId,
-    employmentStatus: employee.employmentStatus,
-    email: contact.email,
-    phonePrimary: contact.phonePrimary,
-    contactId: contact.contactId || '',
-    bankDetailId: bankDetail.bankDetailId || '',
-    bankName: bankDetail.bankName,
-    accountNumber: bankDetail.accountNumber,
-    accountType: bankDetail.accountType,
-    ifscCode: bankDetail.ifscCode || '',
-    accountHolderName: bankDetail.accountHolderName || '',
-    educationLevel: primaryQualification.qualificationType || '',
-    schoolName: primaryQualification.schoolName || '',
-    institutionName: primaryQualification.institutionName || '',
-    degreeName: primaryQualification.degreeName || '',
-    specialization: primaryQualification.specialization || '',
-    yearOfCompletion: primaryQualification.yearOfCompletion || null,
-    mainQualificationId: primaryQualification.qualificationId || '',
-    certificateNumber: primaryQualification.certificateNumber || '',
-    addressType: address.addressType || 'Permanent',
-    addressLine1: address.addressLine1,
-    addressLine2: address.addressLine2,
-    addressId: address.addressId || '',
-    postalCode: address.postalCode || '',
-    proofDocumentType: address.proofDocumentType || '',
-    thromde: address.thromde,
-    dzongkhag: address.dzongkhag,
-    country: address.country || 'Bhutan',
-    // CRITICAL: Ensure profile image is preserved
-    profileImage: employee.profileImage || '',
-  });
+    // Attempt to find the primary qualification using mainQualificationId from employee data
+    if (employeeData.employee.mainQualificationId) {
+      primaryQualification = qualifications.find(q => q.qualificationId === employeeData.employee.mainQualificationId);
+    }
+
+    // If not found or mainQualificationId is not set, use the qualification with the latest yearOfCompletion
+    if (!primaryQualification && qualifications.length > 0) {
+      primaryQualification = qualifications.reduce((latest, current) => {
+        return (current.yearOfCompletion || 0) > (latest.yearOfCompletion || 0) ? current : latest;
+      });
+    }
+
+    // All other qualifications are additional
+    otherQualifications = qualifications.filter(q => q !== primaryQualification);
+
+    this.employeeForm.patchValue({
+      empCode: employee.empCode || '',
+      empId: employee.empId || '',
+      nationality: employee.nationality || 'Bhutanese',
+      cidNumber: employee.cidNumber,
+      firstName: employee.firstName,
+      middleName: employee.middleName,
+      lastName: employee.lastName,
+      dateOfBirth: this.formatDateForInput(employee.dateOfBirth),
+      gender: employee.gender,
+      maritalStatus: employee.maritalStatus,
+      organization: employee.orgId,
+      hireDate: this.formatDateForInput(employee.hireDate),
+      employmentType: employee.employmentType,
+      department: employee.deptId,
+      position: employee.positionId,
+      location: this.branches.find(b => b.branchId === employee.branchId)?.branchName || '',
+      grade: employee.gradeId,
+      shift: employee.shiftId,
+      employmentStatus: employee.employmentStatus,
+      email: contact.email,
+      emailSecondary: contact.emailSecondary || '',
+      phonePrimary: contact.phonePrimary,
+      phoneSecondary: contact.phoneSecondary || '',
+      contactId: contact.contactId || '',
+      bankDetailId: bankDetail.bankDetailId || '',
+      bankName: bankDetail.bankName,
+      accountNumber: bankDetail.accountNumber,
+      accountType: bankDetail.accountType,
+      ifscCode: bankDetail.ifscCode || '',
+      accountHolderName: bankDetail.accountHolderName || '',
+      educationLevel: primaryQualification?.qualificationType || '',
+      schoolName: primaryQualification?.schoolName || '',
+      institutionName: primaryQualification?.institutionName || '',
+      degreeName: (primaryQualification?.qualificationType === 'Secondary' || primaryQualification?.qualificationType === 'Higher Secondary') ? '' : primaryQualification?.degreeName || '',
+      courseName: (primaryQualification?.qualificationType === 'Secondary' || primaryQualification?.qualificationType === 'Higher Secondary') ? (primaryQualification?.degreeName || '') : '',
+      specialization: primaryQualification?.specialization || '',
+      yearOfCompletion: primaryQualification?.yearOfCompletion || null,
+      mainQualificationId: primaryQualification?.qualificationId || '',
+      certificateNumber: primaryQualification?.certificateNumber || '',
+      addressType: address.addressType || 'Permanent',
+      addressLine1: address.addressLine1,
+      addressLine2: address.addressLine2,
+      addressId: address.addressId || '',
+      postalCode: address.postalCode || '',
+      proofDocumentType: address.proofDocumentType || '',
+      thromde: address.thromde,
+      dzongkhag: address.dzongkhag,
+      country: address.country || 'Bhutan',
+      // CRITICAL: Ensure profile image is preserved - handle both field names
+      profileImage: employee.profileImg || employee.profileImage || '',
+    });
+
+    // Set profile image URL for display in edit mode - handle both field names
+    const existingProfileImage = employee.profileImg || employee.profileImage;
+    if (this.isEditMode && existingProfileImage) {
+      this.profileImageUrl = existingProfileImage;
+    }
     // console.log('PopulateForm: mainQualificationId after patchValue:', this.employeeForm.get('mainQualificationId')?.value);
 
     this.educations.clear();
-    // Add additional qualifications (excluding the primary one, which is patched into employeeForm)
-    if (employeeData.qualifications.length > 1) {
-      for (let i = 1; i < employeeData.qualifications.length; i++) {
-        this.addEducation(employeeData.qualifications[i]);
-      }
-    }
-
+    otherQualifications.forEach(qualification => {
+      this.addEducation(qualification);
+    });
+    
+    // After adding all additional educations, update their field visibility
+    this.educations.controls.forEach(control => {
+      this.onAdditionalEducationLevelChange(control as FormGroup);
+    });
+    
     this.onNationalityChange();
     this.onBranchChangeInForm();
     if (employee.gradeId) {
@@ -926,12 +925,23 @@ uploadProfileImage(): void {
     return date.toISOString().split('T')[0];
   }
 
+  // TrackBy functions for *ngFor directives
+  trackByOrgId(index: number, organization: any): string { return organization.orgId; }
+  trackByBranchId(index: number, branch: Branch): string { return branch.branchId; }
+  trackByDeptId(index: number, department: Department): string { return department.dept_id; }
+  trackByPositionId(index: number, position: Position): string { return position.positionId; }
+  trackByGradeId(index: number, grade: Grade): string { return grade.gradeId; }
+  trackByShiftId(index: number, shift: Shift): string { return shift.shiftId; }
+  trackByQualificationId(index: number, qualification: Qualification): string { return qualification.qualificationId || index.toString(); }
+  trackByPreviousEmploymentIndex(index: number, employment: any): number { return index; }
+  trackByFile(index: number, file: File): string { return file.name + file.size; }
+  trackByDzongkhag(index: number, dzongkhag: string): string { return dzongkhag; }
+
   private loadOrganizations(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.http.get<any[]>(this.orgApiUrl, this.httpOptions)
         .pipe(
           catchError((error: HttpErrorResponse) => {
-            console.error('Error loading organizations:', error);
             reject(error);
             return throwError(() => error);
           })
@@ -940,9 +950,11 @@ uploadProfileImage(): void {
           next: (orgs) => {
             this.organizations = orgs;
             resolve();
+            this.cdr.markForCheck(); // Mark for check after organizations loaded
           },
           error: (error) => {
             reject(error);
+            this.cdr.markForCheck(); // Mark for check on error
           }
         });
     });
@@ -953,7 +965,6 @@ uploadProfileImage(): void {
       this.http.get<Branch[]>(this.branchApiUrl, this.httpOptions)
         .pipe(
           catchError((error: HttpErrorResponse) => {
-            console.error('Error loading branches:', error);
             resolve();
             return of([]);
           })
@@ -962,9 +973,11 @@ uploadProfileImage(): void {
           next: (branches) => {
             this.branches = branches;
             resolve();
+            this.cdr.markForCheck(); // Mark for check after branches loaded
           },
           error: (error) => {
             reject(error);
+            this.cdr.markForCheck(); // Mark for check on error
           }
         });
     });
@@ -990,12 +1003,15 @@ uploadProfileImage(): void {
             if (response.success && response.data) {
               this.formDepartments = response.data;
               resolve();
+              this.cdr.markForCheck(); // Mark for check after departments loaded
             } else {
               reject(new Error('Invalid department data'));
+              this.cdr.markForCheck(); // Mark for check on error
             }
           },
           error: (error) => {
             reject(error);
+            this.cdr.markForCheck(); // Mark for check on error
           }
         });
     });
@@ -1016,9 +1032,11 @@ uploadProfileImage(): void {
             this.positions = positions;
             this.filteredPositions = [...positions];
             resolve();
+            this.cdr.markForCheck(); // Mark for check after positions loaded
           },
           error: (error) => {
             reject(error);
+            this.cdr.markForCheck(); // Mark for check on error
           }
         });
     });
@@ -1038,9 +1056,11 @@ uploadProfileImage(): void {
           next: (grades) => {
             this.grades = grades;
             resolve();
+            this.cdr.markForCheck(); // Mark for check after grades loaded
           },
           error: (error) => {
             reject(error);
+            this.cdr.markForCheck(); // Mark for check on error
           }
         });
     });
@@ -1051,7 +1071,6 @@ uploadProfileImage(): void {
       this.http.get<Shift[]>(this.shiftApiUrl, this.httpOptions)
         .pipe(
           catchError((error: HttpErrorResponse) => {
-            console.error('Error loading shifts:', error);
             this.errorMessage = 'Failed to load shifts. Please try again later.';
             reject(error);
             return throwError(() => error);
@@ -1061,9 +1080,11 @@ uploadProfileImage(): void {
           next: (shifts) => {
             this.shifts = shifts;
             resolve();
+            this.cdr.markForCheck(); // Mark for check after shifts loaded
           },
           error: (error) => {
             reject(error);
+            this.cdr.markForCheck(); // Mark for check on error
           }
         });
     });
@@ -1074,7 +1095,6 @@ uploadProfileImage(): void {
       this.http.get<string>(`${this.apiUrl}/next-emp-code`, this.httpOptions)
         .pipe(
           catchError((error: HttpErrorResponse) => {
-            console.error('Error loading next employee code:', error);
             this.errorMessage = 'Failed to load next employee code. Please try again later.';
             reject(error);
             return throwError(() => error);
@@ -1084,9 +1104,11 @@ uploadProfileImage(): void {
           next: (nextEmpCode) => {
             this.employeeForm.patchValue({ empCode: nextEmpCode });
             resolve();
+            this.cdr.markForCheck(); // Mark for check after emp code loaded
           },
           error: (error) => {
             reject(error);
+            this.cdr.markForCheck(); // Mark for check on error
           }
         });
     });
@@ -1095,6 +1117,7 @@ uploadProfileImage(): void {
   // Tab navigation methods
   selectTab(tab: string): void {
     this.activeTab = tab;
+    this.cdr.markForCheck(); // Mark for check after tab change
   }
 
   isTabActive(tab: string): boolean {
@@ -1109,6 +1132,7 @@ uploadProfileImage(): void {
       } else {
         this.errorMessage = 'Please fill all required fields on the current tab correctly.';
         this.markCurrentTabControlsAsTouched();
+        this.cdr.markForCheck(); // Mark for check if tab is invalid
       }
     }
   }
@@ -1142,6 +1166,7 @@ uploadProfileImage(): void {
         control.updateValueAndValidity();
       }
     });
+    this.cdr.markForCheck(); // Mark for check after marking controls as touched
   }
 
   // Form handling methods
@@ -1150,6 +1175,7 @@ uploadProfileImage(): void {
     if (orgId) {
       this.selectedOrgId = orgId;
       this.loadBranches();
+      this.cdr.markForCheck(); // Mark for check after org change
     }
   }
 
@@ -1159,12 +1185,21 @@ uploadProfileImage(): void {
 
     if (selectedBranch) {
       this.loadDepartments(selectedBranch.branchId).then(() => {
-        if (this.formDepartments.length > 0) {
+        const currentDepartmentValue = this.employeeForm.get('department')?.value;
+        const departmentExistsInNewList = this.formDepartments.some(d => d.dept_id === currentDepartmentValue);
+
+        if (currentDepartmentValue && departmentExistsInNewList) {
+          // If current department is still valid, keep it
+          this.employeeForm.get('department')?.setValue(currentDepartmentValue);
+        } else if (this.formDepartments.length > 0) {
+          // Otherwise, set to the first department in the new list
           this.employeeForm.get('department')?.setValue(this.formDepartments[0].dept_id);
-          this.onDepartmentChange();
         } else {
+          // If no departments, clear the field
           this.employeeForm.get('department')?.setValue('');
         }
+        this.onDepartmentChange();
+        this.cdr.markForCheck(); // Mark for check after branch change
       });
     }
   }
@@ -1220,6 +1255,7 @@ uploadProfileImage(): void {
     addressLine2?.updateValueAndValidity();
     thromde?.updateValueAndValidity();
     dzongkhag?.updateValueAndValidity();
+    this.cdr.markForCheck(); // Mark for check after nationality change
   }
 
   onDepartmentChange(): void {
@@ -1229,7 +1265,57 @@ uploadProfileImage(): void {
     if (this.positions.length > 0 && !positionControl?.value) {
       positionControl?.setValue(this.positions[0].positionId);
     }
+    this.cdr.markForCheck(); // Mark for check after department change
   }
+  // Method to handle profile image preservation after employee update
+  private handleProfileImagePreservation(empId: string): void {
+    if (!this.isEditMode || !this.currentEmployee) {
+      return;
+    }
+
+    const existingProfileImage = this.currentEmployee.profileImg || this.currentEmployee.profileImage;
+    
+    if (existingProfileImage) {
+      // Check if the profile image still exists by making a HEAD request
+      this.http.head(`${this.apiUrl}/${empId}/viewProfileImage`, this.httpOptions)
+        .subscribe({
+          next: () => {
+            this.cdr.markForCheck(); // Mark for check after HEAD request
+          },
+          error: (error) => {
+            // If the image was deleted, we need to re-upload it
+            this.restoreProfileImage(empId, existingProfileImage);
+            this.cdr.markForCheck(); // Mark for check on error
+          }
+        });
+    }
+  }
+
+  // Method to restore profile image if it was deleted
+  private restoreProfileImage(empId: string, imageUrl: string): void {
+    
+    // Fetch the image from the URL and re-upload it
+    fetch(imageUrl)
+      .then(response => response.blob())
+      .then(blob => {
+        const formData = new FormData();
+        formData.append('file', blob, 'profile-image.jpg');
+        
+        this.http.post(`${this.apiUrl}/${empId}/profile-picture`, formData)
+          .subscribe({
+            next: (response) => {
+              this.cdr.markForCheck(); // Mark for check on restore success
+            },
+            error: (error) => {
+              this.cdr.markForCheck(); // Mark for check on restore error
+            }
+          });
+      })
+      .catch(error => {
+        this.cdr.markForCheck(); // Mark for check on fetch error
+      });
+  }
+
 
   onGradeChange(event: Event): void {
     const gradeId = (event.target as HTMLSelectElement).value;
@@ -1246,13 +1332,13 @@ uploadProfileImage(): void {
         maxSalary: ''
       });
     }
+    this.cdr.markForCheck(); // Mark for check after grade change
   }
 
   private fetchSalaryStructure(gradeId: string): void {
     this.http.get<SalaryStructure>(`${this.gradeApiUrl}/${gradeId}/with-salary-structure`, this.httpOptions)
       .pipe(
         catchError((error: HttpErrorResponse) => {
-          console.error('Failed to load salary structure:', error);
           this.errorMessage = 'Failed to load salary details.';
           return throwError(() => error);
         })
@@ -1264,9 +1350,10 @@ uploadProfileImage(): void {
             basicSalary: structure.minSalary,
             maxSalary: structure.maxSalary
           });
+          this.cdr.markForCheck(); // Mark for check after salary structure loaded
         },
         error: (error) => {
-          console.error('Error loading salary structure:', error);
+          this.cdr.markForCheck(); // Mark for check on error
         }
       });
   }
@@ -1276,6 +1363,7 @@ uploadProfileImage(): void {
     const newEducationGroup = this.createEducationFormGroup(education);
     this.educations.push(newEducationGroup);
     this.updateEducationFieldVisibility(newEducationGroup.get('educationLevel')?.value, newEducationGroup);
+    this.cdr.markForCheck(); // Mark for check after adding education
   }
 
   private createEducationFormGroup(education?: any): FormGroup {
@@ -1284,8 +1372,9 @@ uploadProfileImage(): void {
       qualificationId: [education?.qualificationId || ''],
       educationLevel: [education?.qualificationType || '', Validators.required],
       schoolName: [isSchoolLevel ? (education?.institutionName || '') : ''],
+      courseName: [isSchoolLevel ? (education?.degreeName || '') : ''], // Map degreeName to courseName for school levels
       institutionName: [!isSchoolLevel ? (education?.institutionName || '') : ''],
-      degreeName: [education?.degreeName || ''],
+      degreeName: [!isSchoolLevel ? (education?.degreeName || '') : ''], // Only use degreeName for non-school levels
       specialization: [education?.specialization || ''],
       yearOfCompletion: [education?.yearOfCompletion || null, [Validators.required, Validators.min(1900), Validators.max(new Date().getFullYear())]],
       certificateNumber: [education?.certificateNumber || ''],
@@ -1295,6 +1384,7 @@ uploadProfileImage(): void {
 
   removeEducation(index: number): void {
     this.educations.removeAt(index);
+    this.cdr.markForCheck(); // Mark for check after removing education
   }
 
   // Document methods
@@ -1310,11 +1400,13 @@ uploadProfileImage(): void {
     if (target.files) {
       const files = Array.from(target.files);
       this.selectedFiles = [...this.selectedFiles, ...files];
+      this.cdr.markForCheck(); // Mark for check after file selection
     }
   }
 
   removeFile(index: number): void {
     this.selectedFiles.splice(index, 1);
+    this.cdr.markForCheck(); // Mark for check after removing file
   }
 
   // User creation modal methods
@@ -1325,6 +1417,7 @@ uploadProfileImage(): void {
     
     setTimeout(() => {
       this.showUserCreationModal = true;
+      this.cdr.markForCheck(); // Mark for check after showing modal
     }, 100);
   }
 
@@ -1334,6 +1427,7 @@ uploadProfileImage(): void {
     this.newEmployeeId = null;
     this.newEmployeeCode = '';
     this.newEmployeeDetails = null;
+    this.cdr.markForCheck(); // Mark for check after closing modal
   }
 
   confirmUserCreation(): void {
@@ -1343,11 +1437,13 @@ uploadProfileImage(): void {
     }
     
     this.isCreatingUser = true;
+    this.cdr.markForCheck(); // Mark for check when creating user
     
     this.createUserAccount(this.newEmployeeId).subscribe({
       next: (response: any) => {
         this.isCreatingUser = false;
         this.closeUserCreationModal();
+        this.cdr.markForCheck(); // Mark for check on user creation success
         
         if (response.success) {
           alert(`User account created successfully! ${response.message || ''}`);
@@ -1358,11 +1454,7 @@ uploadProfileImage(): void {
         this.goBack();
       },
       error: (error) => {
-        console.error('User account creation failed:', error);
-        this.isCreatingUser = false;
-        
-        const errorMessage = error.message || 'Failed to create user account.';
-        alert(`${errorMessage} You can create the user account manually later.`);
+        alert(`${error.message} You can create the user account manually later.`);
       }
     });
   }
@@ -1371,13 +1463,12 @@ uploadProfileImage(): void {
     this.closeUserCreationModal();
     alert('Employee saved successfully. You can create a user account later from the user management section.');
     this.goBack();
+    this.cdr.markForCheck(); // Mark for check after declining user creation
   }
 
   private createUserAccount(empId: string): Observable<any> {
     if (!empId) {
-      const errorMsg = 'Missing employee ID for user account creation';
-      console.error('User account creation failed:', errorMsg);
-      return throwError(() => new Error(errorMsg));
+      return throwError(() => new Error('Missing employee ID for user account creation'));
     }
 
     return this.http.post(
@@ -1403,44 +1494,7 @@ uploadProfileImage(): void {
       }),
       
       catchError(error => {
-        console.error('User account creation error:', error);
-        
-        if (error.status === 200 && error.statusText === 'OK') {
-          return of({
-            success: true,
-            status: error.status,
-            message: 'User account created successfully (recovered from parsing error)',
-            recoveredFromError: true
-          });
-        }
-        
-        let userFriendlyMessage = 'Failed to create user account.';
-        
-        switch (error.status) {
-          case 400:
-            userFriendlyMessage = 'Bad request. Please check if the employee data is valid.';
-            break;
-          case 409:
-            userFriendlyMessage = 'User account already exists for this employee.';
-            break;
-          case 404:
-            userFriendlyMessage = 'User creation endpoint not found. Please contact administrator.';
-            break;
-          case 500:
-            userFriendlyMessage = 'Server error occurred while creating user account.';
-            break;
-          case 0:
-            userFriendlyMessage = 'Network error: Could not connect to server.';
-            break;
-        }
-        
-        return throwError(() => ({
-          success: false,
-          status: error.status,
-          message: userFriendlyMessage,
-          technicalMessage: error.message,
-          error: error.error
-        }));
+        return throwError(() => error);
       })
     );
   }
@@ -1465,12 +1519,12 @@ uploadProfileImage(): void {
       this.activeTab = 'basic';
       this.onNationalityChange();
       this.onEducationLevelChange(); // This will now only affect additional educations
+      this.cdr.markForCheck(); // Mark for check after form reset
     }
   }
 
   private getBranchId(locationName: string): string {
     if (!locationName) {
-      console.error('Location name is empty');
       return '';
     }
 
@@ -1479,7 +1533,6 @@ uploadProfileImage(): void {
     );
 
     if (!branch) {
-      console.error('Branch not found for location:', locationName);
       throw new Error(`Branch not found for location: ${locationName}`);
     }
 
@@ -1516,7 +1569,6 @@ uploadProfileImage(): void {
           return serverError;
         }
       } catch (e) {
-        console.error('Error parsing error response:', e);
       }
 
       return `Server error: ${error.status} ${error.statusText}`;
@@ -1535,23 +1587,27 @@ uploadProfileImage(): void {
       this.filteredDzongkhags = [...this.dzongkhags];
       this.showDzongkhagDropdown = true;
     }
+    this.cdr.markForCheck(); // Mark for check after filtering dzongkhags
   }
 
   selectDzongkhag(dzongkhag: string): void {
     this.employeeForm.get('dzongkhag')?.setValue(dzongkhag);
     this.showDzongkhagDropdown = false;
+    this.cdr.markForCheck(); // Mark for check after selecting dzongkhag
   }
 
   onDzongkhagInputFocus(): void {
     if (!this.isSweetAlertActive) {
     this.filterDzongkhags(this.employeeForm.get('dzongkhag')?.value || '');
     this.showDzongkhagDropdown = true;
+    this.cdr.markForCheck(); // Mark for check on focus
     }
   }
 
   onDzongkhagInputBlur(): void {
     setTimeout(() => {
       this.showDzongkhagDropdown = false;
+      this.cdr.markForCheck(); // Mark for check after blur
     }, 150);
   }
 }

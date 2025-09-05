@@ -557,27 +557,17 @@ submitDocumentUpload(): void {
   this.uploadErrorMessage = '';
   this.uploadSuccessMessage = '';
 
-  // Enhanced validation
+  // Validation code remains the same...
   if (!this.employee?.empId) {
     this.uploadErrorMessage = 'Missing employee ID.';
     return;
   }
   
-  // Check if uploadDocumentTypeId is truthy and not empty string
   if (!this.uploadDocumentTypeId || this.uploadDocumentTypeId.trim() === '') {
     this.uploadErrorMessage = 'Please select a document type.';
     return;
   }
   
-  // Additional debug logging
-  console.log('Selected document type ID:', this.uploadDocumentTypeId);
-  console.log('Document types available:', this.documentTypes);
-  
-  if (this.uploadSelectedFiles.length === 0) {
-    this.uploadErrorMessage = 'Please select at least one file.';
-    return;
-  }
-
   if (this.uploadSelectedFiles.length === 0) {
     this.uploadErrorMessage = 'Please select at least one file.';
     return;
@@ -599,8 +589,13 @@ submitDocumentUpload(): void {
     if (idx >= this.uploadSelectedFiles.length) {
       this.isUploadingDocument = false;
       this.uploadSuccessMessage = 'All documents uploaded successfully.';
+      
+      // ADD THIS: Reload documents after all files are uploaded
+      if (this.employee) {
+        this.loadEmployeeDocuments(this.employee.empId);
+      }
+      
       setTimeout(() => {
-        // Do not auto-open any other modal after manual upload
         this.closeUploadModal();
       }, 1200);
       return;
@@ -623,10 +618,6 @@ submitDocumentUpload(): void {
     if (this.uploadDocumentName) {
       formData.append('documentName', this.uploadDocumentName);
     }
-
-    console.log('Uploading file:', file.name);
-    console.log('Document Type ID:', this.uploadDocumentTypeId);
-    console.log('Employee ID:', this.employee.empId);
 
     this.http.post(`${environment.apiUrl}/api/v1/documents/upload`, formData, { 
       headers: headers,

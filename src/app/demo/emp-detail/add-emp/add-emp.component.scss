@@ -437,6 +437,39 @@ $shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.
     color: $text-secondary;
     cursor: default;
   }
+
+  &[type="file"] {
+    padding: 0.5rem 1rem; // Adjust padding for file input to look better
+  }
+}
+
+.input-group {
+  display: flex;
+
+  .form-control {
+    flex: 1 1 auto;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .btn {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    padding: 0.875rem 1rem; // Match padding of form-input
+    height: calc(1rem + 2 * 0.875rem + 2 * 2px); // Calculate height based on padding and border of form-input
+    display: flex;
+    align-items: center;
+    
+    &.btn-primary {
+      background-color: $primary-color;
+      border-color: $primary-color;
+      color: white;
+      &:hover {
+        background-color: darken($primary-color, 10%);
+        border-color: darken($primary-color, 10%);
+      }
+    }
+  }
 }
 
 .form-select {
@@ -868,55 +901,52 @@ $shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.
   }
 }
 
-/* Profile Upload Modal Styles */
+// Modal Styles
 .modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.8);
+  background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 99999; /* Increased z-index to ensure it's above everything */
+  z-index: 1000;
   opacity: 0;
   visibility: hidden;
   transition: all 0.3s ease;
-  backdrop-filter: blur(8px);
-  padding: 2rem;
-  overflow-y: auto;
-  min-height: 100vh; /* Ensure full viewport height */
+  width: 100vw;  // Ensure full viewport width
+  height: 100vh; // Ensure full viewport height
+  backdrop-filter: blur(4px);
 
   &.show {
     opacity: 1;
     visibility: visible;
 
     .modal-container {
-      transform: translateY(0) scale(1);
+      transform: scale(1);
       opacity: 1;
     }
   }
-}
 
-.modal-container {
-  background: white;
-  border-radius: 16px;
-  width: 90%;
-  max-width: 600px;
-  max-height: 85vh; /* Reduced to ensure it fits within viewport */
-  overflow-y: auto;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
-  transform: translateY(20px) scale(0.95);
-  opacity: 0;
-  transition: all 0.3s ease;
-  position: relative;
-  margin: auto; /* Center the modal */
-  z-index: 100000; /* Ensure modal content is above overlay */
+  .modal-container {
+    background: $surface;
+    border-radius: $radius;
+    max-width: 900px;
+    width: 100%;
+    margin: auto; // Center horizontally and vertically within flex container
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    transform: scale(0.95);
+    opacity: 0;
+    transition: all 0.3s ease;
+  }
 }
 
 .modal-header {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  background: linear-gradient(135deg, $success-color 0%, darken($success-color, 10%) 100%);
   color: white;
   padding: 1.5rem 2rem;
   display: flex;
@@ -924,10 +954,6 @@ $shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.
   justify-content: space-between;
   position: relative;
   overflow: hidden;
-  border-radius: 16px 16px 0 0;
-  position: sticky;
-  top: 0;
-  z-index: 100001; /* Higher z-index for header */
 
   &::before {
     content: '';
@@ -956,6 +982,10 @@ $shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.
     align-items: center;
     justify-content: center;
     backdrop-filter: blur(10px);
+
+    &.success {
+      background: rgba(255, 255, 255, 0.2);
+    }
 
     i {
       font-size: 1.5rem;
@@ -989,7 +1019,6 @@ $shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.
     color: white;
     transition: all 0.3s ease;
     z-index: 1;
-    flex-shrink: 0;
 
     &:hover {
       background: rgba(255, 255, 255, 0.3);
@@ -1000,186 +1029,209 @@ $shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.
 
 .modal-body {
   padding: 2rem;
-  max-height: calc(90vh - 150px);
-  overflow-y: auto;
+
+  // Alert Styles in Modal
+  .success-alert,
+  .info-alert,
+  .warning-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    border-radius: $radius-sm;
+    margin-bottom: 1.5rem;
+    border-left: 4px solid;
+
+    .alert-content {
+      flex: 1;
+
+      strong {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 0.25rem;
+      }
+
+      span {
+        font-size: 0.9rem;
+        line-height: 1.4;
+      }
+    }
+
+    i {
+      font-size: 1.25rem;
+      margin-top: 0.125rem;
+    }
+  }
+
+  .success-alert {
+    background: #f0fdf4;
+    border-color: $success-color;
+    color: #166534;
+
+    i {
+      color: $success-color;
+    }
+  }
+
+  .info-alert {
+    background: #eff6ff;
+    border-color: $info-color;
+    color: #1e40af;
+
+    i {
+      color: $info-color;
+    }
+  }
+
+  .warning-alert {
+    background: #fffbeb;
+    border-color: $warning-color;
+    color: #92400e;
+
+    i {
+      color: $warning-color;
+    }
+  }
+
+  .user-details-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.5rem;
+    margin: 1.5rem 0;
+
+    @media (max-width: 768px) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .details-card {
+    background: $surface;
+    border: 2px solid $border;
+    border-radius: $radius;
+    overflow: hidden;
+    transition: all 0.3s ease;
+
+    .card-header-small {
+      background: linear-gradient(135deg, $surface-hover, #e9ecef);
+      border-bottom: 1px solid $border;
+      padding: 1rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+
+      i {
+        color: $primary-color;
+        font-size: 1.25rem;
+      }
+
+      h4 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
+        color: $text-primary;
+      }
+    }
+
+    .details-list {
+      padding: 1.25rem;
+
+      .detail-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid $border-light;
+
+        &:last-child {
+          border-bottom: none;
+        }
+
+        .label {
+          font-weight: 600;
+          color: $text-secondary;
+          font-size: 0.9rem;
+        }
+
+        .value {
+          font-weight: 500;
+          color: $text-primary;
+          text-align: right;
+          font-size: 0.9rem;
+        }
+      }
+    }
+
+    .user-form {
+      padding: 1.25rem;
+
+      .form-group {
+        margin-bottom: 1rem;
+
+        &:last-child {
+          margin-bottom: 0;
+        }
+      }
+    }
+  }
 }
 
 .modal-footer {
-  padding: 1.5rem 2rem 2rem;
+  padding: 1rem 2rem 2rem;
   display: flex;
   justify-content: flex-end;
   gap: 1rem;
-  border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
-  border-radius: 0 0 16px 16px;
-  position: sticky;
-  bottom: 0;
-  z-index: 100001; /* Higher z-index for footer */
-}
+  border-top: 1px solid $border-light;
+  background: linear-gradient(135deg, $surface-hover, #f8f9fa);
 
-/* Profile Preview Styles */
-.profile-preview-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 2rem;
-}
+  @media (max-width: 480px) {
+    flex-direction: column;
 
-.profile-preview {
-  width: 160px;
-  height: 160px;
-  border-radius: 50%;
-  border: 2px dashed #e2e8f0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  margin-bottom: 1.5rem;
-  background: #f8fafc;
-  transition: all 0.3s ease;
-  position: relative;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
-
-  &.has-image {
-    border: 2px solid #6366f1;
-    box-shadow: 0 10px 15px -3px rgba(99, 102, 241, 0.2);
-  }
-
-  img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .placeholder {
-    font-size: 3.5rem;
-    color: #94a3b8;
-  }
-}
-
-.profile-actions {
-  display: flex;
-  gap: 0.75rem;
-  margin-bottom: 1.5rem;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.upload-requirements {
-  background: #f8fafc;
-  border-radius: 12px;
-  padding: 1.5rem;
-  margin-top: 1.5rem;
-  border: 1px solid #e2e8f0;
-
-  h4 {
-    margin: 0 0 0.75rem 0;
-    font-size: 1rem;
-    font-weight: 600;
-    color: #1e293b;
-  }
-
-  ul {
-    margin: 0;
-    padding-left: 1.25rem;
-    color: #64748b;
-    font-size: 0.85rem;
-    line-height: 1.6;
-  }
-
-  li {
-    margin-bottom: 0.5rem;
-  }
-}
-
-/* Alert Styles */
-.info-alert {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 1rem 1.25rem;
-  border-radius: 8px;
-  margin-bottom: 1.5rem;
-  background: #eff6ff;
-  border-left: 4px solid #3b82f6;
-  color: #1e40af;
-
-  i {
-    font-size: 1.25rem;
-    margin-top: 0.125rem;
-    color: #3b82f6;
-  }
-
-  .alert-content {
-    flex: 1;
-
-    strong {
-      display: block;
-      font-weight: 600;
-      margin-bottom: 0.25rem;
-    }
-
-    span {
-      font-size: 0.9rem;
-      line-height: 1.4;
+    .btn {
+      width: 100%;
     }
   }
 }
 
-/* Button Styles */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1.5rem;
-  border: none;
-  border-radius: 8px;
-  font-weight: 600;
-  font-size: 0.95rem;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  min-height: 2.75rem;
-
-  &.btn-secondary {
-    background: #f1f5f9;
-    color: #64748b;
-    border: 2px solid #e2e8f0;
-
-    &:hover {
-      background: #e2e8f0;
-    }
+// Animations
+@keyframes slideInDown {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
   }
-
-  &.btn-primary {
-    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-    color: white;
-    box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.3);
-
-    &:hover {
-      box-shadow: 0 10px 15px -3px rgba(79, 70, 229, 0.4);
-      transform: translateY(-1px);
-    }
-  }
-
-  &:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    transform: none !important;
-  }
-
-  .btn-content {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .spinning {
-    animation: spin 1s linear infinite;
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-/* Animation for loading spinner */
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+
 @keyframes spin {
   from {
     transform: rotate(0deg);
@@ -1189,97 +1241,13 @@ $shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.
   }
 }
 
-/* Responsive Design */
-@media (max-width: 640px) {
-  .modal-overlay {
-    padding: 1rem;
-    align-items: flex-start;
-    padding-top: 2rem;
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
   }
-  
-  .modal-container {
-    width: 95%;
-    max-height: 90vh;
-    margin-top: 0;
+  50% {
+    opacity: 0.5;
   }
-  
-  .modal-header {
-    padding: 1.25rem;
-    
-    .modal-title h3 {
-      font-size: 1.25rem;
-    }
-    
-    .modal-icon {
-      width: 2.5rem;
-      height: 2.5rem;
-      
-      i {
-        font-size: 1.25rem;
-      }
-    }
-  }
-  
-  .modal-body {
-    padding: 1.5rem;
-    max-height: calc(90vh - 200px);
-    overflow-y: auto;
-  }
-  
-  .profile-preview {
-    width: 120px;
-    height: 120px;
-    
-    .placeholder {
-      font-size: 2.5rem;
-    }
-  }
-  
-  .profile-actions {
-    flex-direction: column;
-    align-items: center;
-    
-    .btn {
-      width: 100%;
-    }
-  }
-  
-  .modal-footer {
-    flex-direction: column;
-    
-    .btn {
-      width: 100%;
-    }
-  }
-}
-
-/* Animation for file selection */
-@keyframes filePulse {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.05); }
-  100% { transform: scale(1); }
-}
-
-.file-item {
-  animation: filePulse 0.5s ease;
-}
-
-/* Drag and drop styles */
-.drag-over {
-  border: 2px dashed #6366f1 !important;
-  background: rgba(99, 102, 241, 0.05) !important;
-  
-  .placeholder {
-    color: #6366f1 !important;
-  }
-}
-
-.spinning {
-  animation: spin 1s linear infinite;
-}
-
-.pulsing {
-  animation: pulse 2s ease-in-out infinite;
 }
 
 .spinning {
@@ -2000,17 +1968,17 @@ html {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.8);
+  background: rgba(0, 0, 0, 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 99999; /* Increased z-index to ensure it's above everything */
+  z-index: 1000;
   opacity: 0;
   visibility: hidden;
   transition: all 0.3s ease;
-  padding: 2rem;
-  backdrop-filter: blur(8px);
-  min-height: 100vh; /* Ensure full viewport height */
+  width: 100vw;  // Ensure full viewport width
+  height: 100vh; // Ensure full viewport height
+  backdrop-filter: blur(4px);
 
   &.show {
     opacity: 1;
@@ -2027,13 +1995,13 @@ html {
     border-radius: $radius;
     max-width: 900px;
     width: 100%;
-    max-height: 85vh; /* Reduced to ensure it fits within viewport */
+    margin: auto; // Center horizontally and vertically within flex container
+    max-height: 90vh;
     overflow-y: auto;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
     transform: scale(0.95);
     opacity: 0;
     transition: all 0.3s ease;
-    z-index: 100000; /* Ensure modal content is above overlay */
   }
 }
 
@@ -2046,9 +2014,6 @@ html {
   justify-content: space-between;
   position: relative;
   overflow: hidden;
-  position: sticky;
-  top: 0;
-  z-index: 100001; /* Higher z-index for header */
 
   &::before {
     content: '';
@@ -2277,9 +2242,6 @@ html {
   gap: 1rem;
   border-top: 1px solid $border-light;
   background: linear-gradient(135deg, $surface-hover, #f8f9fa);
-  position: sticky;
-  bottom: 0;
-  z-index: 100001; /* Higher z-index for footer */
 
   @media (max-width: 480px) {
     flex-direction: column;
@@ -2799,128 +2761,4 @@ html {
       width: 100%;
     }
   }
-}
-/* Profile Upload Modal Styles */
-.profile-preview-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 20px 0;
-}
-
-.profile-preview {
-  width: 150px;
-  height: 150px;
-  border-radius: 50%;
-  border: 2px dashed #dee2e6;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  margin-bottom: 15px;
-  background-color: #f8f9fa;
-}
-
-.profile-preview.has-image {
-  border: 2px solid #0d6efd;
-}
-
-.profile-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.profile-preview .placeholder {
-  font-size: 60px;
-  color: #6c757d;
-}
-
-.profile-actions {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 20px;
-}
-
-.upload-requirements {
-  background-color: #f8f9fa;
-  border-radius: 8px;
-  padding: 15px;
-  margin-top: 15px;
-}
-
-.upload-requirements h4 {
-  margin-top: 0;
-  margin-bottom: 10px;
-  font-size: 14px;
-  color: #495057;
-}
-
-.upload-requirements ul {
-  margin: 0;
-  padding-left: 20px;
-  color: #6c757d;
-  font-size: 13px;
-}
-
-.upload-requirements li {
-  margin-bottom: 5px;
-}
-
-.selected-file-info {
-  margin-top: 20px;
-  padding: 15px;
-  background-color: #f8f9fa;
-  border-radius: 8px;
-}
-
-/* Modal icon colors */
-.modal-icon.primary {
-  background-color: rgba(13, 110, 253, 0.1);
-  color: #0d6efd;
-}
-.profile-image-note {
-  margin-top: 10px;
-  padding: 8px 12px;
-  background-color: #f8f9fa;
-  border-radius: 4px;
-  border-left: 3px solid #0d6efd;
-  font-size: 0.85rem;
-  color: #6c757d;
-}
-
-.profile-image-note i {
-  color: #0d6efd;
-  margin-right: 5px;
-}
-
-/* Additional Mobile Modal Improvements */
-@media (max-width: 480px) {
-  .modal-overlay {
-    align-items: flex-start !important;
-    padding-top: 1rem !important;
-    
-    .modal-container {
-      margin-top: 0 !important;
-    }
-  }
-  
-  .modal-body {
-    max-height: calc(95vh - 200px) !important;
-    overflow-y: auto !important;
-  }
-}
-
-/* Ensure modals are always visible */
-.modal-overlay.show {
-  z-index: 99999 !important;
-}
-
-.modal-container {
-  z-index: 100000 !important;
-}
-
-.modal-header,
-.modal-footer {
-  z-index: 100001 !important;
 }

@@ -742,6 +742,64 @@
   }
 }
 
+/* Styling for Searchable Dropdown */
+.input-container {
+  position: relative;
+  width: 100%;
+}
+
+.searchable-dropdown {
+  position: relative;
+  width: 100%;
+}
+
+.search-input-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  input[type="text"] {
+    padding-right: 2.5rem; /* Make space for the arrow */
+  }
+
+  .dropdown-arrow {
+    position: absolute;
+    right: 0.75rem;
+    color: #6c757d;
+    pointer-events: none; /* Allow clicks to pass through to the input */
+    transition: transform 0.2s ease;
+  }
+}
+
+.dropdown-options {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background-color: white;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  z-index: 1000;
+  max-height: 200px;
+  overflow-y: auto;
+  margin-top: 0.25rem;
+
+  .dropdown-option {
+    padding: 0.75rem 1rem;
+    cursor: pointer;
+    &:hover {
+      background-color: #f8f9fa;
+    }
+  }
+}
+
+.form-control-plaintext {
+  padding: 0.75rem 1rem;
+  text-align: center;
+  color: #6c757d;
+}
+
 /* Spinner Animation */
 @keyframes spin {
   0% { transform: rotate(0deg); }

@@ -29,8 +29,8 @@ export interface Branch {
 
 export interface Department {
   dept_id: string;
-  organization?: Organization;
-  branch?: Branch;
+  org_id?: string; // Add org_id directly
+  branch_id?: string; // Add branch_id directly
   org_name?: string;
   branch_name?: string;
   dept_name: string;
@@ -41,6 +41,8 @@ export interface Department {
   budget_allocation: number | null;
   approval_hierarchy: string | null;
   reporting_structure: string | null;
+  organization?: Organization; // Make optional if not always present, otherwise required
+  branch?: Branch; // Make optional if not always present, otherwise required
   created_date: string;
   modified_date: string | null;
   status?: boolean; // Add status property
@@ -62,6 +64,29 @@ export interface DepartmentResponse {
 
 export type ApiResponse = DepartmentListResponse | DepartmentResponse;
 
+export interface EmployeeFullDetailItem {
+  employee: EmployeeListItem;
+  contacts: any[];
+  addresses: any[];
+  qualifications: any[];
+  bankDetails: any[];
+  history: any[];
+}
+
+export interface EmployeeListItem {
+  empId: string;
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+}
+
+export interface EmployeeListResponse {
+  success: boolean;
+  message: string;
+  data: { employee: EmployeeListItem }[]; // API returns an array of objects with an 'employee' key
+  timestamp: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -79,8 +104,8 @@ export class DepartmentService {
   }
 
   // Organization related methods
-  getOrganizations(): Observable<any[]> {
-    return this.http.get<any[]>(`${environment.apiUrl}/api/v1/organizations`);
+  getOrganizations(): Observable<Organization[]> {
+    return this.http.get<Organization[]>(`${environment.apiUrl}/api/v1/organizations`);
   }
 
   getOrganizationById(orgId: string): Observable<any> {
@@ -88,8 +113,8 @@ export class DepartmentService {
   }
 
   // Branch related methods
-  getBranches(): Observable<any[]> {
-    return this.http.get<any[]>(`${environment.apiUrl}/api/v1/branches`);
+  getBranches(): Observable<Branch[]> {
+    return this.http.get<Branch[]>(`${environment.apiUrl}/api/v1/branches`);
   }
 
   // Get department by ID
@@ -104,5 +129,10 @@ export class DepartmentService {
   // department.service.ts
 getDepartmentsByHead(deptHeadId: string): Observable<DepartmentListResponse> {
   return this.http.get<DepartmentListResponse>(`${this.apiUrl}/head/${deptHeadId}`);
+}
+
+// Employee related methods
+getEmployees(): Observable<EmployeeFullDetailItem[]> {
+  return this.http.get<EmployeeFullDetailItem[]>(`${environment.apiUrl}/api/v1/employees`);
 }
 }

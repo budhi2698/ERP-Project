@@ -202,7 +202,47 @@
             Please select a branch
           </div>
         </div>
+
+        <div class="col-md-6">
+          <label for="dept_head_id" class="form-label">Department Head</label>
+          <div class="input-container">
+            <div class="searchable-dropdown">
+              <div class="search-input-container">
+                <input
+                  type="text"
+                  class="form-control"
+                  id="dept_head_id"
+                  [value]="employeeSearchQuery"
+                  (input)="filterEmployees($event.target.value)"
+                  (focus)="onEmployeeInputFocus()"
+                  (blur)="onEmployeeInputBlur()"
+                  placeholder="Search employee..."
+                />
+                <i class="fas fa-chevron-down dropdown-arrow"></i>
+              </div>
+              <div class="dropdown-options" *ngIf="showEmployeeDropdown && filteredEmployees.length > 0">
+                <div
+                  *ngFor="let employee of filteredEmployees"
+                  class="dropdown-option"
+                  (click)="selectEmployee(employee)"
+                >
+                  {{ employee.firstName }} {{ employee.middleName }} {{ employee.lastName }}
+                </div>
+              </div>
+              <div *ngIf="isLoadingEmployees" class="form-control-plaintext text-center">
+                <div class="spinner-border spinner-border-sm" role="status">
+                  <span class="visually-hidden">Loading...</span>
+                </div>
+                Loading employees...
+              </div>
+              <div *ngIf="!isLoadingEmployees && showEmployeeDropdown && filteredEmployees.length === 0" class="form-control-plaintext text-center">
+                No employees found.
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+      
       <!-- Error Message -->
       <div *ngIf="error" class="alert alert-danger mt-3 mb-0">
         <i class="ti ti-alert-circle me-2"></i> {{ error }}

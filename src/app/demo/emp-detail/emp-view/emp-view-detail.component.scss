@@ -53,6 +53,12 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  
+  @media (max-width: 768px) {
+    flex-direction: column; /* Stack title and buttons vertically */
+    align-items: flex-start; /* Align stacked items to the start */
+    gap: 15px; /* Add some space between stacked items */
+  }
 }
 
 /* Tab Navigation */
@@ -68,14 +74,24 @@
   // background: white;
   border-radius: 8px;
   box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-  overflow: hidden;
+  overflow-x: auto; /* Allow horizontal scrolling for tabs */
+  -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
   width: auto; /* Change from 100% to auto */
   justify-content: flex-start; /* Align tabs to the left */
+  
+  @media (max-width: 576px) {
+    flex-wrap: nowrap; /* Prevent wrapping for very small screens if horizontal scroll is preferred */
+    justify-content: space-between; /* Distribute tabs evenly when not wrapping */
+  }
 }
 
 .tab-item {
   margin: 0;
   flex: 0 0 auto; /* Don't grow or shrink - use natural width */
+  
+  @media (max-width: 576px) {
+    flex-basis: auto; /* Allow items to determine their own size */
+  }
 }
 
 .tab-link {
@@ -120,7 +136,6 @@
 
 /* Cards Container - UPDATED FOR SAME HEIGHT */
 .cards-container {
-  height: 550px;
   display: flex;
   gap: 20px;
   align-items: stretch; /* Changed from flex-start to stretch */
@@ -137,6 +152,10 @@
   flex-direction: column;
   align-items: center;
   /* Removed fixed min-height, let it stretch naturally */
+  
+  @media (max-width: 992px) {
+    width: 100%; /* Take full width on smaller screens */
+  }
 }
 
 /* Details Card (Right) - UPDATED FOR SAME HEIGHT */
@@ -146,7 +165,6 @@
   padding: 30px;
   flex: 1;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-  min-height: 550px;
   display: flex; /* Added flex */
   flex-direction: column; /* Stack content vertically */
 }
@@ -213,6 +231,12 @@
   background-color: rgba(0, 0, 0, 0.5);
   z-index: 1050;
   display: none;
+}
+.document-viewer {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fafafa;
 }
 
 .modal-backdrop.show {

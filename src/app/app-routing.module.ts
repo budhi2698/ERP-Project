@@ -308,6 +308,10 @@ export const routes: Routes = [
         loadComponent: () => import('./demo/emp-detail/add-emp/add-emp.component').then((c) => c.AddEmpComponent)
       },
       {
+        path: 'document_type',
+        loadComponent: () => import('./demo/document-m/document-m.component').then((c) => c.DocumentMComponent)
+      },
+      {
         path: 'menu-permissions',
         loadComponent: () =>
           import('./demo/RoleBaseAccess/menu-permissions/menu-permissions.component').then((c) => c.MenuPermissionsComponent)

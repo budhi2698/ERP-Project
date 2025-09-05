@@ -79,21 +79,7 @@
         
 
         <div class="form-grid">
-          <!-- Profile Image Display (if in edit mode and image exists) -->
-          <div class="form-group" *ngIf="isEditMode && profileImageUrl">
-            <label class="form-label">
-              <i class="fas fa-image label-icon"></i>
-              Current Profile Image
-            </label>
-            <div class="profile-image-preview">
-              <img [src]="profileImageUrl" alt="Profile Image" class="img-thumbnail" style="max-width: 150px; max-height: 150px;">
-              <div class="profile-image-note">
-                <i class="fas fa-info-circle"></i>
-                Profile image cannot be changed from this form
-              </div>
-            </div>
-          </div>
-
+       
           <div class="form-group">
               <label class="form-label">
                 <i class="fas fa-id-card label-icon"></i>
@@ -264,7 +250,7 @@
             <div class="input-container">
               <select class="form-select" formControlName="organization" (change)="onOrganizationChange()">
                 <option value="" disabled selected>Select Organization</option>
-                <option *ngFor="let org of organizations" [value]="org.orgId">
+                <option *ngFor="let org of organizations; trackBy: trackByOrgId" [value]="org.orgId">
                   {{ org.orgName }}
                 </option>
               </select>
@@ -322,6 +308,23 @@
                   class="error-message">
                   <i class="fas fa-exclamation-circle error-icon"></i>
                   School name is required
+                </div>
+              </div>
+             
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-book-reader label-icon"></i>
+                  Course Name
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="courseName" placeholder="Enter course name"
+                    [class.is-invalid]="employeeForm.get('courseName')?.invalid && employeeForm.get('courseName')?.touched">
+                </div>
+                <div *ngIf="employeeForm.get('courseName')?.invalid && employeeForm.get('courseName')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Course name is required.
                 </div>
               </div>
               <div class="form-group">
@@ -423,7 +426,7 @@
 
           <!-- Additional Education Entries -->
           <div class="additional-educations" *ngIf="educations.controls.length > 0">
-            <div class="education-entry" *ngFor="let education of educations.controls; let i = index"
+            <div class="education-entry" *ngFor="let education of educations.controls; let i = index; trackBy: trackByQualificationId"
               [formGroup]="education">
               <div class="education-header">
                 <div class="education-title">
@@ -478,6 +481,22 @@
                   </div>
                   <div class="form-group">
                     <label class="form-label">
+                      <i class="fas fa-book-reader label-icon"></i>
+                      Course Name
+                      <span class="required">*</span>
+                    </label>
+                    <div class="input-container">
+                      <input type="text" class="form-input" formControlName="courseName" placeholder="Enter course name"
+                        [class.is-invalid]="education.get('courseName')?.invalid && education.get('courseName')?.touched">
+                    </div>
+                    <div *ngIf="education.get('courseName')?.invalid && education.get('courseName')?.touched"
+                      class="error-message">
+                      <i class="fas fa-exclamation-circle error-icon"></i>
+                      Course name is required.
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">
                       <i class="fas fa-calendar label-icon"></i>
                       Year of Completion
                       <span class="required">*</span>
@@ -493,6 +512,7 @@
                       Year of completion is required and must be a valid year.
                     </div>
                   </div>
+                
                 </ng-container>
 
                 <ng-container
@@ -557,6 +577,7 @@
                       <i class="fas fa-exclamation-circle error-icon"></i>
                       Year of completion is required and must be a valid year.
                     </div>
+                    
                   </div>
                 </ng-container>
               </div>
@@ -573,58 +594,82 @@
 
       <!-- Contact & Address Information Tab -->
       <div *ngIf="isTabActive('contact-address')" class="form-card">
-        <div class="card-header">
-          <i class="fas fa-address-card card-icon"></i>
-          <h3>Contact & Address Information</h3>
-        </div>
-
+    
         <!-- Contact Information Section -->
         <div class="section-divider">
           <i class="fas fa-phone section-icon"></i>
-          <h4>Contact Information</h4>
+          <h4>Contact Types</h4>
         </div>
 
         <div class="form-grid">
+          <!-- Primary Email -->
           <div class="form-group">
-            <label class="form-label">
+            <label class="form-label" for="emailPrimary">
               <i class="fas fa-envelope label-icon"></i>
-              Email Address
+              Primary Email
               <span class="required">*</span>
             </label>
             <div class="input-container">
-              <input type="email" class="form-input" formControlName="email" placeholder="Enter email address"
-                [class.is-invalid]="employeeForm.get('email')?.invalid && employeeForm.get('email')?.touched">
-              <i class="fas fa-check-circle input-suffix-icon"
-                *ngIf="employeeForm.get('email')?.valid && employeeForm.get('email')?.value"></i>
-            </div>
-            <div *ngIf="employeeForm.get('email')?.invalid && employeeForm.get('email')?.touched"
-              class="error-message">
-              <i class="fas fa-exclamation-circle error-icon"></i>
-              <span *ngIf="employeeForm.get('email')?.errors?.['required']">Email is required</span>
-              <span *ngIf="employeeForm.get('email')?.errors?.['email']">Please enter a valid email address</span>
+              <input type="email" id="emailPrimary" formControlName="email"
+                     class="form-input" placeholder="Enter primary email address" />
+              <div *ngIf="employeeForm.get('email')?.invalid && employeeForm.get('email')?.touched"
+                   class="invalid-feedback d-block">
+                <div *ngIf="employeeForm.get('email')?.errors?.['required']">Primary email is required.</div>
+                <div *ngIf="employeeForm.get('email')?.errors?.['email']">Please enter a valid email address.</div>
+              </div>
             </div>
           </div>
 
+          <!-- Primary Phone -->
           <div class="form-group">
-            <label class="form-label">
+            <label class="form-label" for="phonePrimary">
               <i class="fas fa-phone label-icon"></i>
-              Phone Number
+              Primary Phone
               <span class="required">*</span>
             </label>
             <div class="input-container">
-              <input type="text" class="form-input" formControlName="phonePrimary" placeholder="Enter phone number"
-                [class.is-invalid]="employeeForm.get('phonePrimary')?.invalid && employeeForm.get('phonePrimary')?.touched">
-              <i class="fas fa-check-circle input-suffix-icon"
-                *ngIf="employeeForm.get('phonePrimary')?.valid && employeeForm.get('phonePrimary')?.value"></i>
+              <input type="text" id="phonePrimary" formControlName="phonePrimary"
+                     class="form-input" placeholder="Enter primary phone number" />
+              <div *ngIf="employeeForm.get('phonePrimary')?.invalid && employeeForm.get('phonePrimary')?.touched"
+                   class="invalid-feedback d-block">
+                <div *ngIf="employeeForm.get('phonePrimary')?.errors?.['required']">Primary phone number is required.</div>
+                <div *ngIf="employeeForm.get('phonePrimary')?.errors?.['pattern']">Please enter a valid phone number (digits only).</div>
+              </div>
             </div>
-            <div *ngIf="employeeForm.get('phonePrimary')?.invalid && employeeForm.get('phonePrimary')?.touched"
-              class="error-message">
-              <i class="fas fa-exclamation-circle error-icon"></i>
-              Phone number is required (numbers only)
+          </div>
+
+          <!-- Secondary Email -->
+          <div class="form-group">
+            <label class="form-label" for="emailSecondary">
+              <i class="fas fa-envelope label-icon"></i>
+              Secondary Email
+            </label>
+            <div class="input-container">
+              <input type="email" id="emailSecondary" formControlName="emailSecondary"
+                     class="form-input" placeholder="Enter secondary email address" />
+              <div *ngIf="employeeForm.get('emailSecondary')?.invalid && employeeForm.get('emailSecondary')?.touched"
+                   class="invalid-feedback d-block">
+                <div *ngIf="employeeForm.get('emailSecondary')?.errors?.['email']">Please enter a valid email address.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Secondary Phone -->
+          <div class="form-group">
+            <label class="form-label" for="phoneSecondary">
+              <i class="fas fa-phone label-icon"></i>
+              Secondary Phone
+            </label>
+            <div class="input-container">
+              <input type="text" id="phoneSecondary" formControlName="phoneSecondary"
+                     class="form-input" placeholder="Enter secondary phone number" />
+              <div *ngIf="employeeForm.get('phoneSecondary')?.invalid && employeeForm.get('phoneSecondary')?.touched"
+                   class="invalid-feedback d-block">
+                <div *ngIf="employeeForm.get('phoneSecondary')?.errors?.['pattern']">Please enter a valid phone number (digits only).</div>
+              </div>
             </div>
           </div>
         </div>
-
         <!-- Address Information Section -->
         <div class="card-header">
           <i class="fas fa-map-marker-alt card-icon"></i>
@@ -664,7 +709,7 @@
                   <i class="fas fa-chevron-down dropdown-arrow"></i>
                 </div>
                 <div class="dropdown-options" *ngIf="showDzongkhagDropdown && filteredDzongkhags.length > 0">
-                  <div *ngFor="let dzongkhag of filteredDzongkhags.slice(0, 5)" class="dropdown-option"
+                  <div *ngFor="let dzongkhag of filteredDzongkhags.slice(0, 5); trackBy: trackByDzongkhag" class="dropdown-option"
                     (click)="selectDzongkhag(dzongkhag)">
                     {{ dzongkhag }}
                   </div>
@@ -749,24 +794,6 @@
         <div class="form-grid">
           <div class="form-group">
             <label class="form-label">
-              <i class="fas fa-sitemap label-icon"></i>
-              Department
-              <span class="required">*</span>
-            </label>
-            <div class="input-container">
-              <select class="form-select" formControlName="department" (change)="onDepartmentChange()"
-                [disabled]="!employeeForm.get('location')?.value">
-                <option value="" disabled selected>Select Department</option>
-                <option *ngFor="let dept of formDepartments" [value]="dept.dept_id">
-                  {{ dept.dept_name }}
-                </option>
-              </select>
-              <i class="fas fa-chevron-down select-arrow"></i>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">
               <i class="fas fa-map-marker label-icon"></i>
               Branch
               <span class="required">*</span>
@@ -774,7 +801,7 @@
             <div class="input-container">
               <select class="form-select" formControlName="location" (change)="onBranchChangeInForm()">
                 <option value="" disabled selected>Select Branch</option>
-                <option *ngFor="let branch of branches" [value]="branch.branchName">
+                <option *ngFor="let branch of branches; trackBy: trackByBranchId" [value]="branch.branchName">
                   {{ branch.branchName }}
                 </option>
               </select>
@@ -784,8 +811,26 @@
 
           <div class="form-group">
             <label class="form-label">
+              <i class="fas fa-sitemap label-icon"></i>
+              Department
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="department" (change)="onDepartmentChange()"
+                [disabled]="!employeeForm.get('location')?.value">
+                <option value="" disabled selected>Select Department</option>
+                <option *ngFor="let dept of formDepartments; trackBy: trackByDeptId" [value]="dept.dept_id">
+                  {{ dept.dept_name }}
+                </option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
               <i class="fas fa-calendar-plus label-icon"></i>
-              Employment Date
+              Date of Hire
               <span class="required">*</span>
             </label>
             <div class="input-container">
@@ -831,7 +876,7 @@
               <select class="form-select" formControlName="position"
                 [disabled]="!employeeForm.get('department')?.value">
                 <option value="" disabled selected>Select Position</option>
-                <option *ngFor="let pos of filteredPositions" [value]="pos.positionId">
+                <option *ngFor="let pos of filteredPositions; trackBy: trackByPositionId" [value]="pos.positionId">
                   {{ pos.positionName }}
                 </option>
               </select>
@@ -847,7 +892,7 @@
             <div class="input-container">
               <select class="form-select" formControlName="grade" (change)="onGradeChange($event)">
                 <option value="" disabled selected>Select Grade</option>
-                <option *ngFor="let grade of grades" [value]="grade.gradeId">
+                <option *ngFor="let grade of grades; trackBy: trackByGradeId" [value]="grade.gradeId">
                   {{ grade.gradeName }} ({{ grade.gradeCode }})
                 </option>
               </select>
@@ -863,7 +908,7 @@
             <div class="input-container">
               <select class="form-select" formControlName="shift">
                 <option value="" disabled selected>Select Shift</option>
-                <option *ngFor="let shift of shifts" [value]="shift.shiftId">
+                <option *ngFor="let shift of shifts; trackBy: trackByShiftId" [value]="shift.shiftId">
                   {{ shift.shiftName }} ({{ shift.startTime }} - {{ shift.endTime }})
                 </option>
               </select>
@@ -968,7 +1013,7 @@
           <p class="text-muted">No previous employment records added yet.</p>
         </div>
 
-        <div *ngFor="let employment of previousEmployments.controls; let i = index" [formGroup]="employment"
+        <div *ngFor="let employment of previousEmployments.controls; let i = index; trackBy: trackByPreviousEmploymentIndex" [formGroup]="employment"
           class="previous-employment-entry card">
           <div class="card-header-small employment-header">
             <h5>Previous Employment #{{i + 1}}</h5>
@@ -1047,7 +1092,7 @@
             </div>
 
             <div class="file-list">
-              <div class="file-item" *ngFor="let file of selectedFiles; let i = index">
+              <div class="file-item" *ngFor="let file of selectedFiles; let i = index; trackBy: trackByFile">
                 <div class="file-info">
                   <div class="file-icon">
                     <i [class]="getFileIconClass(file.name)"></i>
