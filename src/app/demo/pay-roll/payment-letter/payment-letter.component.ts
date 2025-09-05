@@ -7,6 +7,12 @@ import * as XLSX from "xlsx-js-style";
 import { FilterService } from 'src/app/services/payrollfilterservice';
 import { Subscription } from 'rxjs';
 import { toWords } from "number-to-words";
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridApi, GridReadyEvent } from 'ag-grid-community';
+import { ModuleRegistry, AllCommunityModule } from 'ag-grid-community';
+
+// Register AG Grid modules
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 interface PaymentLetter {
   empCode: string;
@@ -102,7 +108,7 @@ interface EmployeeData {
 @Component({
   selector: 'app-payment-letter',
   standalone: true,
-  imports: [CommonModule, HttpClientModule, FormsModule],
+  imports: [CommonModule, HttpClientModule, FormsModule, AgGridModule],
   templateUrl: './payment-letter.component.html',
   styleUrl: './payment-letter.component.scss'
 })
@@ -113,6 +119,25 @@ export class PaymentLetterComponent implements OnInit, OnDestroy {
   dataLoaded: boolean = false;
   loadingProgress: number = 0;
   private loadingInterval: any;
+
+  // AG Grid
+  rowData: any[] = [];
+  private gridApi!: GridApi;
+  columnDefs: ColDef[] = [
+    { headerName: 'Employee ID', field: 'empCode', minWidth: 140, sortable: true, filter: true },
+    { headerName: 'Name', field: 'name', flex: 1, minWidth: 220, sortable: true, filter: true },
+    { headerName: 'Account Number', field: 'accountNumber', minWidth: 200, sortable: true, filter: true },
+    { headerName: 'Amount (Nu)', field: 'amount', minWidth: 140, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value), cellClass: 'text-right' }
+  ];
+  defaultColDef: ColDef = { resizable: true, sortable: true, filter: true };
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    rowSelection: 'single',
+    animateRows: true
+  } as const;
 
   // Filter properties
   branchId: string = '';
@@ -185,6 +210,10 @@ export class PaymentLetterComponent implements OnInit, OnDestroy {
       this.allPayrolls = filters.payrolls;
       this.processFilteredPayrolls(filters.filteredPayrolls || filters.payrolls);
       this.dataLoaded = true;
+      // Apply quick filter to grid if available
+      if (this.gridApi) {
+        this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+      }
     } else if (this.year && this.month && !this.dataLoaded) {
       // Only load from API if we haven't loaded data yet and have year/month
       this.loadPayrollData();
@@ -358,6 +387,7 @@ export class PaymentLetterComponent implements OnInit, OnDestroy {
     }
     
     this.paymentLetters = processedData;
+    this.syncRowData();
   }
 
   private handleError(err: any): void {
@@ -759,5 +789,24 @@ export class PaymentLetterComponent implements OnInit, OnDestroy {
   // Public method to reload data
   loadData(): void {
     this.loadPayrollData();
+  }
+
+  // AG Grid helpers
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.gridApi.setGridOption('paginationPageSize', 10);
+    this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+  }
+
+  private syncRowData(): void {
+    this.rowData = this.paymentLetters;
+    if (this.gridApi) {
+      this.gridApi.refreshCells({ force: true });
+    }
+  }
+
+  private formatCurrency(value: any): string {
+    const num = Number(value || 0);
+    return num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 }

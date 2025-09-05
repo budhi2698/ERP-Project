@@ -7,6 +7,12 @@ import { FilterService } from '../../../services/payrollfilterservice';
 import { Subscription } from 'rxjs';
 
 import * as XLSX from "xlsx-js-style";
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridApi, GridReadyEvent } from 'ag-grid-community';
+import { ModuleRegistry, AllCommunityModule } from 'ag-grid-community';
+
+// Register AG Grid modules
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 
 interface PaymentLetter {
@@ -101,7 +107,7 @@ interface Department {
 @Component({
   selector: 'app-gis',
   standalone: true,
-  imports: [CommonModule, HttpClientModule, FormsModule],
+  imports: [CommonModule, HttpClientModule, FormsModule, AgGridModule],
   templateUrl: './gis.component.html',
   styleUrl: './gis.component.scss'
 })
@@ -117,6 +123,29 @@ export class GISComponent implements OnInit, OnDestroy {
   payrollApiUrl: string = environment.payrollApiUrl;
   dataLoaded: boolean = false;
   private allDepartments: Department[] = [];
+
+  // AG Grid
+  rowData: any[] = [];
+  private gridApi!: GridApi;
+  columnDefs: ColDef[] = [
+    { headerName: 'Employee ID', field: 'empCode', minWidth: 130, sortable: true, filter: true },
+    { headerName: 'Name', field: 'name', flex: 1, minWidth: 200, sortable: true, filter: true },
+    { headerName: 'CID No', field: 'cidNo', minWidth: 150, sortable: true, filter: true },
+    { headerName: 'Date of Birth', field: 'dateOfBirth', minWidth: 140, sortable: true, filter: true,
+      valueFormatter: (p) => this.formatDate(p.value) },
+    { headerName: 'Basic Pay', field: 'basicPay', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value), cellClass: 'text-right' },
+    { headerName: 'GIS AMT', field: 'gisAmount', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value), cellClass: 'text-right' }
+  ];
+  defaultColDef: ColDef = { resizable: true, sortable: true, filter: true };
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    rowSelection: 'single',
+    animateRows: true
+  } as const;
 
   // Date filter options
   years: string[] = [];
@@ -227,6 +256,9 @@ export class GISComponent implements OnInit, OnDestroy {
     
     // Apply search filter
     this.applySearchFilter();
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+    }
   }
 
   onYearChange(year: string): void {
@@ -253,6 +285,7 @@ export class GISComponent implements OnInit, OnDestroy {
   private applySearchFilter(): void {
     if (!this.searchTerm) {
       this.filteredPaymentLetters = [...this.paymentLetters];
+      this.syncRowData();
       return;
     }
     
@@ -262,6 +295,7 @@ export class GISComponent implements OnInit, OnDestroy {
       letter.cidNo.toLowerCase().includes(term) ||
       letter.empCode.toLowerCase().includes(term)
     );
+    this.syncRowData();
   }
 
   async loadData(): Promise<void> {
@@ -815,5 +849,24 @@ private applyCellStyle(value: any, options: any = {}): any {
         }
       }
     });
+  }
+
+  // AG Grid helpers
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.gridApi.setGridOption('paginationPageSize', 10);
+    this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+  }
+
+  private syncRowData(): void {
+    this.rowData = this.filteredPaymentLetters;
+    if (this.gridApi) {
+      this.gridApi.refreshCells({ force: true });
+    }
+  }
+
+  private formatCurrency(value: any): string {
+    const num = Number(value || 0);
+    return num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 }

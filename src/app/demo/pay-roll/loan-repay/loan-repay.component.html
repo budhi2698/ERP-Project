@@ -2,7 +2,7 @@
   <div class="header-section">
     <h2><i class="fas fa-file-invoice-dollar"></i> Loan Payment Letters</h2>
     <div class="controls">
-      <button (click)="exportToExcel()" class="export-btn" [disabled]="paymentLetters.length === 0">
+      <button (click)="exportToExcel" class="export-btn" [disabled]="paymentLetters.length === 0">
         <i class="fas fa-file-excel"></i> Export
       </button>
     </div>
@@ -37,30 +37,22 @@
   </div>
   
   <div class="table-responsive" *ngIf="!loading && paymentLetters.length > 0">
-    <table class="payment-letter-table">
-      <thead>
-       <tr>
-  <th>Employee ID</th>
-  <th>Name</th>
-  <th>Loan Account Number</th> <!-- Changed from Account Number -->
-  <th>Loan Amount (Nu)</th>
-</tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let letter of paymentLetters; let i = index">
-  <td>{{ letter.empCode }}</td>
-  <td>{{ letter.name }}</td>
-  <td>{{ letter.loanAccountNumber }}</td> <!-- Changed from accountNumber -->
-  <td>{{ letter.amount | currency:'Nu. ':'symbol':'1.0-0' }}</td>
-</tr>
-      </tbody>
-      <tfoot>
-        <tr>
-          <td colspan="3" class="total-label">Total Loan Amount</td>
-          <td class="total-amount">{{ getTotalAmount() | currency:'Nu. ':'symbol':'1.0-0' }}</td>
-        </tr>
-      </tfoot>
-    </table>
+    <div class="ag-grid-container">
+      <ag-grid-angular
+        class="ag-theme-alpine"
+        [columnDefs]="columnDefs"
+        [rowData]="rowData"
+        [defaultColDef]="defaultColDef"
+        [gridOptions]="gridOptions"
+        (gridReady)="onGridReady($event)">
+      </ag-grid-angular>
+    </div>
+    <div class="table-footer">
+      <div class="total-row">
+        <span class="total-label">Total Loan Amount</span>
+        <span class="total-amount">{{ getTotalAmount() | currency:'Nu. ':'symbol':'1.0-0' }}</span>
+      </div>
+    </div>
   </div>
   
   <div class="no-data" *ngIf="!loading && paymentLetters.length === 0 && !error && dataLoaded">

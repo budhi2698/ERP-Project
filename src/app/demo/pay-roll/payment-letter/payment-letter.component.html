@@ -37,30 +37,22 @@
       <p class="result-count">{{ paymentLetters.length }} records found</p>
     </div>
     <div class="table-responsive">
-      <table class="payment-letter-table">
-        <thead>
-          <tr>
-            <th>Employee ID</th>
-            <th>Name</th>
-            <th>Account Number</th>
-            <th class="text-right">Amount (Nu)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let letter of paymentLetters; let i = index" [class.even]="i % 2 === 0">
-            <td data-label="Employee ID">{{ letter.empCode }}</td>
-            <td data-label="Name">{{ letter.name }}</td>
-            <td data-label="Account Number">{{ letter.accountNumber }}</td>
-            <td data-label="Amount" class="text-right">{{ letter.amount | currency:'Nu. ':'symbol':'1.0-0' }}</td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="3" class="total-label">Total Amount</td>
-            <td class="total-amount text-right">{{ getTotalAmount() | currency:'Nu. ':'symbol':'1.0-0' }}</td>
-          </tr>
-        </tfoot>
-      </table>
+      <div class="ag-grid-container">
+        <ag-grid-angular
+          class="ag-theme-alpine"
+          [columnDefs]="columnDefs"
+          [rowData]="rowData"
+          [defaultColDef]="defaultColDef"
+          [gridOptions]="gridOptions"
+          (gridReady)="onGridReady($event)">
+        </ag-grid-angular>
+      </div>
+    </div>
+    <div class="table-footer">
+      <div class="total-row">
+        <span class="total-label">Total Amount</span>
+        <span class="total-amount">{{ getTotalAmount() | currency:'Nu. ':'symbol':'1.0-0' }}</span>
+      </div>
     </div>
   </div>
   

@@ -174,7 +174,6 @@
 
       <!-- Show master content for master tab -->
       <div *ngIf="activeTab === 'master'" class="master-content">
-        <!-- Detailed Salary Table -->
         <div class="payroll-table-container">
           <div class="table-header">
             <h3>Payroll Details</h3>
@@ -185,75 +184,17 @@
           </div>
           
           <div class="table-responsive">
-            <table class="payroll-table detailed-table">
-              <thead>
-                <tr>
-                  <th>Employee ID</th>
-                  <th>Employee</th>
-                  <th>Basic Pay</th>
-                  <th>Actual Pay</th>
-                  <th>Allowance</th>
-                  <th>Total Income</th>
-                  <th>P.Fund</th>
-                  <th>GIS</th>
-                  <th>Income for Taxation</th>
-                  <th>Net Income</th>
-                  <th>Salary Tax</th>
-                  <th>Health Tax</th>
-                  <th>Office Advance</th>
-                  <th>Bank Loan</th>
-                  <th>Recovery</th>
-                  <th>Net Pay</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                 <tr *ngFor="let payroll of filteredPayrolls" [class.processed]="payroll.paymentStatus === 'PROCESSED'"
-                    [class.pending]="payroll.paymentStatus === 'PENDING'">
-                  <td>{{ payroll.empCode }}</td>
-                  <td>{{ payroll.firstName }} {{payroll.middleName}} {{ payroll.lastName }}</td>
-                  <td>{{ payroll.basic | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.actualPay | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.allowance | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.grossSalary | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.gpf | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.gis | currency:'Nu. ' }}</td>
-                  <td>{{ calculateTaxableIncome(payroll) | currency:'Nu. ' }}</td>
-                  <td>{{ calculateNetIncome(payroll) | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.tds | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.healthTax | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.officeAdvance | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.loan | currency:'Nu. ' }}</td>
-                  <td>{{ getRecovery(payroll) | currency:'Nu. ' }}</td>
-                  <td>{{ payroll.netSalary | currency:'Nu. ' }}</td>
-                  <td>
-                    <span class="status-badge" [class.processed]="payroll.paymentStatus === 'PROCESSED'"
-                          [class.pending]="payroll.paymentStatus === 'PENDING'">
-                      {{ payroll.paymentStatus }}
-                    </span>
-                  </td>
-                  <td class="action-cell">
-                     <button class="view-btn view-tds-btn" 
-                            [routerLink]="['/view/tds', payroll.empId]" 
-                            [queryParams]="{ year: selectedYear, month: selectedMonth }">
-                      View TDS
-                    </button>
-                    <button class="view-btn view-salary-btn" 
-                            [routerLink]="['/view/pay-slip', payroll.empId]"
-                            [queryParams]="{ year: selectedYear, month: selectedMonth }">
-                      View Payslip
-                    </button>
-                  </td>
-                </tr>
-                <tr *ngIf="filteredPayrolls.length === 0 && !loading">
-                  <td colspan="19" class="no-data">
-                    <i class="bi bi-info-circle"></i>
-                    No payroll data available for the selected criteria
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="ag-grid-container">
+              <ag-grid-angular
+                #agGrid
+                class="ag-theme-alpine"
+                [columnDefs]="columnDefs"
+                [rowData]="rowData"
+                [defaultColDef]="defaultColDef"
+                [gridOptions]="gridOptions"
+                (gridReady)="onGridReady($event)">
+              </ag-grid-angular>
+            </div>
           </div>
 
           <div class="loading" *ngIf="loading">

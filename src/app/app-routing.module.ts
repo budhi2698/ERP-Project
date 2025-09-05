@@ -13,6 +13,7 @@ import { ShiftManagementComponent } from './shift-management/shift-management.co
 import { ManualAttendanceComponent } from './manual-attendance/manual-attendance.component';
 import { ManufacturingComponent } from './manufacturing/manufacturing.component';
 import { FinancialAccountsComponent } from './financial-accounts/financial-accounts.component';
+// import { SettingComponent } from './demo/setting/setting.component';
 
 export const routes: Routes = [
   {
@@ -298,6 +299,15 @@ export const routes: Routes = [
         loadComponent: () => import('./demo/emp-detail/emp-view/emp-view-detail.component').then((c) => c.EmployeeViewComponent)
       },
       {
+        path: 'add-emp',
+        loadComponent: () => import('./demo/emp-detail/add-emp/add-emp.component').then((c) => c.AddEmpComponent)
+      },
+      
+      {
+        path: 'add-emp/:empId',
+        loadComponent: () => import('./demo/emp-detail/add-emp/add-emp.component').then((c) => c.AddEmpComponent)
+      },
+      {
         path: 'menu-permissions',
         loadComponent: () =>
           import('./demo/RoleBaseAccess/menu-permissions/menu-permissions.component').then((c) => c.MenuPermissionsComponent)
@@ -343,6 +353,10 @@ export const routes: Routes = [
     path: 'accounts',
     component: FinancialAccountsComponent
   },
+  // {
+  //   path: 'setting',
+  //   component: SettingComponent
+  // },
   {
     path: '',
     component: AdminComponent,
