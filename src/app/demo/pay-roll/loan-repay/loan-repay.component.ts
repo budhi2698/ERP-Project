@@ -7,6 +7,12 @@ import { catchError, finalize, map } from 'rxjs/operators';
 import { environment } from '../../../../environments/environment';
 import * as XLSX from 'xlsx';
 import { FilterService } from 'src/app/services/payrollfilterservice';
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridApi, GridReadyEvent } from 'ag-grid-community';
+import { ModuleRegistry, AllCommunityModule } from 'ag-grid-community';
+
+// Register AG Grid modules
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 // Interfaces
 interface PaymentLetter {
@@ -122,7 +128,7 @@ interface Filters {
 @Component({
   selector: 'app-loan-payment-letter',
   standalone: true,
-  imports: [CommonModule, HttpClientModule, FormsModule],
+  imports: [CommonModule, HttpClientModule, FormsModule, AgGridModule],
   templateUrl: './loan-repay.component.html',
   styleUrl: './loan-repay.component.scss'
 })
@@ -146,6 +152,25 @@ export class LoanRepayComponent implements OnInit, OnDestroy {
   searchTerm = '';
   allPayrolls: PayrollData[] = [];
   filteredPayrolls: PayrollData[] = [];
+
+  // AG Grid
+  rowData: any[] = [];
+  private gridApi!: GridApi;
+  columnDefs: ColDef[] = [
+    { headerName: 'Employee ID', field: 'empCode', minWidth: 130, sortable: true, filter: true },
+    { headerName: 'Name', field: 'name', flex: 1, minWidth: 200, sortable: true, filter: true },
+    { headerName: 'Loan Account Number', field: 'loanAccountNumber', minWidth: 200, sortable: true, filter: true },
+    { headerName: 'Loan Amount (Nu)', field: 'amount', minWidth: 150, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value), cellClass: 'text-right' }
+  ];
+  defaultColDef: ColDef = { resizable: true, sortable: true, filter: true };
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    rowSelection: 'single',
+    animateRows: true
+  } as const;
 
   private filterSubscription!: Subscription;
   private allDepartments: Department[] = [];
@@ -210,6 +235,9 @@ export class LoanRepayComponent implements OnInit, OnDestroy {
       this.allPayrolls = filters.payrolls;
       this.processFilteredPayrolls(filters.filteredPayrolls || filters.payrolls);
       this.dataLoaded = true;
+      if (this.gridApi) {
+        this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+      }
     } else if (this.year && this.month && !this.dataLoaded) {
       this.loadPayrollData();
     } else if (!this.year || !this.month) {
@@ -337,6 +365,7 @@ export class LoanRepayComponent implements OnInit, OnDestroy {
       this.paymentLetters = processedData.sort((a, b) => 
         a.empCode.localeCompare(b.empCode)
       );
+      this.syncRowData();
     });
   }
 
@@ -553,5 +582,24 @@ export class LoanRepayComponent implements OnInit, OnDestroy {
 
   loadData(): void {
     this.loadPayrollData();
+  }
+
+  // AG Grid helpers
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.gridApi.setGridOption('paginationPageSize', 10);
+    this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+  }
+
+  private syncRowData(): void {
+    this.rowData = this.paymentLetters;
+    if (this.gridApi) {
+      this.gridApi.refreshCells({ force: true });
+    }
+  }
+
+  private formatCurrency(value: any): string {
+    const num = Number(value || 0);
+    return num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 }

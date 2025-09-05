@@ -7,6 +7,12 @@ import { FilterService } from '../../../services/payrollfilterservice';
 import { Subscription } from 'rxjs';
 
 import * as XLSX from "xlsx-js-style";
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridApi, GridReadyEvent } from 'ag-grid-community';
+import { ModuleRegistry, AllCommunityModule } from 'ag-grid-community';
+
+// Register AG Grid modules
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 interface PaymentLetter {
   empCode: string;
@@ -91,7 +97,7 @@ interface EmployeeData {
 @Component({
   selector: 'app-department-pf',
   standalone: true,
-  imports: [CommonModule, HttpClientModule, FormsModule],
+  imports: [CommonModule, HttpClientModule, FormsModule, AgGridModule],
   templateUrl: './department-pf.component.html',
   styleUrl: './department-pf.component.scss'
 })
@@ -103,6 +109,32 @@ export class DepartmentPfComponent implements OnInit, OnDestroy {
   apiBaseUrl: string = environment.apiUrl;
   payrollApiUrl: string = environment.payrollApiUrl;
   dataLoaded: boolean = false;
+
+  // AG Grid
+  rowData: any[] = [];
+  private gridApi!: GridApi;
+  columnDefs: ColDef[] = [
+    { headerName: 'Employee ID', field: 'empCode', minWidth: 130, sortable: true, filter: true },
+    { headerName: 'Name', field: 'name', flex: 1, minWidth: 200, sortable: true, filter: true },
+    { headerName: 'CID No', field: 'cidNo', minWidth: 150, sortable: true, filter: true },
+    { headerName: 'PPF No', field: 'ppfNo', minWidth: 140, sortable: true, filter: true },
+    { headerName: 'Basic Pay', field: 'basicPay', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value), cellClass: 'text-right' },
+    { headerName: 'Employer Contribution', field: 'employerContribution', minWidth: 170, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value), cellClass: 'text-right' },
+    { headerName: 'Employee Contribution', field: 'employeeContribution', minWidth: 170, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value), cellClass: 'text-right' },
+    { headerName: 'Total', field: 'total', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value), cellClass: 'text-right' }
+  ];
+  defaultColDef: ColDef = { resizable: true, sortable: true, filter: true };
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    rowSelection: 'single',
+    animateRows: true
+  } as const;
 
   // Filter properties from parent component
   private branchId: string = '';
@@ -168,6 +200,9 @@ export class DepartmentPfComponent implements OnInit, OnDestroy {
     } else {
       // Otherwise load from API
       this.loadData();
+    }
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchTerm);
     }
   }
 
@@ -335,6 +370,7 @@ export class DepartmentPfComponent implements OnInit, OnDestroy {
     }
     
     this.paymentLetters = processedData;
+    this.syncRowData();
   }
 
   // Calculate total basic pay
@@ -630,5 +666,23 @@ export class DepartmentPfComponent implements OnInit, OnDestroy {
     }
     
     return grouped;
+  }
+
+  // AG Grid hooks and helpers
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.gridApi.setGridOption('paginationPageSize', 10);
+  }
+
+  private syncRowData(): void {
+    this.rowData = this.paymentLetters;
+    if (this.gridApi) {
+      this.gridApi.refreshCells({ force: true });
+    }
+  }
+
+  private formatCurrency(value: any): string {
+    const num = Number(value || 0);
+    return num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 }

@@ -37,6 +37,7 @@
           <h3>EMPLOYEE PAYSLIP</h3>
         </div>
         <div class="payslip-meta">
+          <p><strong>Payslip Date:</strong> {{ formatMonthYear(salaryMonth) }}</p>
           <p><strong>Generated Date:</strong> {{ generatedDate | date:'fullDate' }}</p>
         </div>
       </div>
@@ -76,6 +77,7 @@
     <label>Hire Date:</label>
     <span>{{ formatDate(hireDate) }}</span>
   </div>
+  
 </div>
       </div>
       

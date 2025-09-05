@@ -1,0 +1,1370 @@
+<div class="add-emp-container">
+  <!-- Header Section with Gradient -->
+  <div class="form-header">
+    <div class="header-content">
+      <div class="header-icon">
+        <i class="fas fa-user-plus header-icon-svg"></i>
+      </div>
+     <div class="header-text">
+        <h2>{{ isEditMode ? 'Update' : 'Add New' }} Employee</h2>
+        <p class="subtitle">{{ isEditMode ? 'Update existing employee record' : 'Create a new employee record with complete information' }}</p>
+      </div>
+    </div>
+    <button class="close-btn" type="button" (click)="goBack()" aria-label="Close">
+      <i class="fas fa-times"></i>
+    </button>
+  </div>
+
+  <!-- Error Alert with Enhanced Design -->
+  <div *ngIf="errorMessage" class="alert alert-error">
+    <i class="fas fa-exclamation-circle alert-icon"></i>
+    <div class="alert-content">
+      <strong>Error</strong>
+      <span>{{ errorMessage }}</span>
+    </div>
+  </div>
+
+  <!-- Main Form -->
+  <form *ngIf="employeeForm" [formGroup]="employeeForm" (ngSubmit)="saveEmployee()" class="employee-form">
+
+    <!-- Tab Navigation with Modern Design -->
+    <div class="form-card tab-navigation-card">
+      <div class="tab-navigation">
+        <div class="tab-item" [class.active]="isTabActive('basic')" (click)="selectTab('basic')">
+          <div class="tab-icon">
+            <i class="fas fa-user-circle"></i>
+          </div>
+          <span class="tab-label">Basic Information</span>
+        </div>
+
+        <div class="tab-item" [class.active]="isTabActive('contact-address')" (click)="selectTab('contact-address')">
+          <div class="tab-icon">
+            <i class="fas fa-address-card"></i>
+          </div>
+          <span class="tab-label">Contact & Address Information</span>
+        </div>
+
+        <div class="tab-item" [class.active]="isTabActive('employment')" (click)="selectTab('employment')">
+          <div class="tab-icon">
+            <i class="fas fa-briefcase"></i>
+          </div>
+          <span class="tab-label">Employment Details</span>
+        </div>
+
+        <div class="tab-item" [class.active]="isTabActive('banking-payroll')" (click)="selectTab('banking-payroll')">
+          <div class="tab-icon">
+            <i class="fas fa-university"></i>
+          </div>
+          <span class="tab-label">Banking & Payroll Information</span>
+        </div>
+
+        <div class="tab-item" [class.active]="isTabActive('previous-employment')" (click)="selectTab('previous-employment')">
+          <div class="tab-icon">
+            <i class="fas fa-history"></i>
+          </div>
+          <span class="tab-label">Employment History</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab Content -->
+    <div class="tab-content">
+      <!-- Basic Info Tab -->
+      <div *ngIf="isTabActive('basic')" class="form-card">
+        <div class="card-header">
+          <i class="fas fa-user-circle card-icon"></i>
+          <h3>Basic Information</h3>
+        </div>
+
+        
+
+        <div class="form-grid">
+       
+          <div class="form-group">
+              <label class="form-label">
+                <i class="fas fa-id-card label-icon"></i>
+                Employee Code
+                <span class="required">*</span>
+              </label>
+              <div class="input-container">
+                <input type="text" class="form-input" formControlName="empCode" placeholder="Enter employee code" readonly
+                  [class.is-invalid]="employeeForm.get('empCode')?.invalid && employeeForm.get('empCode')?.touched">
+                <i class="fas fa-check-circle input-suffix-icon"
+                  *ngIf="employeeForm.get('empCode')?.valid && employeeForm.get('empCode')?.value"></i>
+              </div>
+              <div *ngIf="employeeForm.get('empCode')?.invalid && employeeForm.get('empCode')?.touched"
+                class="error-message">
+                <i class="fas fa-exclamation-circle error-icon"></i>
+                Employee code is required.
+              </div>
+            </div>
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-flag label-icon"></i>
+              Nationality
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="nationality" (change)="onNationalityChange()">
+                <option value="Bhutanese" selected>Bhutanese</option>
+                <option value="Indian">Indian</option>
+                <option value="Other">Other</option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-id-card label-icon"></i>
+              {{ employeeForm.get('nationality')?.value === 'Indian' ? 'Voter ID / Passport Number' :
+              employeeForm.get('nationality')?.value === 'Other' ? 'Passport Number' : 'CID Number' }}
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="text" class="form-input" formControlName="cidNumber"
+                [placeholder]="employeeForm.get('nationality')?.value === 'Indian' ? 'Enter Voter ID / Passport Number' : 
+                                 employeeForm.get('nationality')?.value === 'Other' ? 'Enter Passport Number' : 'Enter CID number'"
+                [class.is-invalid]="employeeForm.get('cidNumber')?.invalid && employeeForm.get('cidNumber')?.touched">
+              <i class="fas fa-check-circle input-suffix-icon"
+                *ngIf="employeeForm.get('cidNumber')?.valid && employeeForm.get('cidNumber')?.value"></i>
+            </div>
+            <div *ngIf="employeeForm.get('cidNumber')?.invalid && employeeForm.get('cidNumber')?.touched"
+              class="error-message">
+              <i class="fas fa-exclamation-circle error-icon"></i>
+              {{ employeeForm.get('nationality')?.value === 'Indian' ? 'Voter ID / Passport Number is required' :
+              employeeForm.get('nationality')?.value === 'Other' ? 'Passport Number is required' : 'CID number is
+              required' }}
+              {{ (employeeForm.get('nationality')?.value === 'Bhutanese' &&
+              employeeForm.get('cidNumber')?.errors?.['pattern']) ? '(numbers only)' : ''}}
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-user label-icon"></i>
+              First Name
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="text" class="form-input" formControlName="firstName" placeholder="Enter first name"
+                [class.is-invalid]="employeeForm.get('firstName')?.invalid && employeeForm.get('firstName')?.touched">
+              <i class="fas fa-check-circle input-suffix-icon"
+                *ngIf="employeeForm.get('firstName')?.valid && employeeForm.get('firstName')?.value"></i>
+            </div>
+            <div *ngIf="employeeForm.get('firstName')?.invalid && employeeForm.get('firstName')?.touched"
+              class="error-message">
+              <i class="fas fa-exclamation-circle error-icon"></i>
+              First name is required (max 50 characters)
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-user label-icon"></i>
+              Middle Name
+            </label>
+            <div class="input-container">
+              <input type="text" class="form-input" formControlName="middleName" placeholder="Enter middle name">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-user label-icon"></i>
+              Last Name
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="text" class="form-input" formControlName="lastName" placeholder="Enter last name"
+                [class.is-invalid]="employeeForm.get('lastName')?.invalid && employeeForm.get('lastName')?.touched">
+              <i class="fas fa-check-circle input-suffix-icon"
+                *ngIf="employeeForm.get('lastName')?.valid && employeeForm.get('lastName')?.value"></i>
+            </div>
+            <div *ngIf="employeeForm.get('lastName')?.invalid && employeeForm.get('lastName')?.touched"
+              class="error-message">
+              <i class="fas fa-exclamation-circle error-icon"></i>
+              Last name is required (max 50 characters)
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-birthday-cake label-icon"></i>
+              Date of Birth
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="date" class="form-input" formControlName="dateOfBirth"
+                [class.is-invalid]="employeeForm.get('dateOfBirth')?.invalid && employeeForm.get('dateOfBirth')?.touched">
+              <i class="fas fa-check-circle input-suffix-icon"
+                *ngIf="employeeForm.get('dateOfBirth')?.valid && employeeForm.get('dateOfBirth')?.value"></i>
+            </div>
+            <div *ngIf="employeeForm.get('dateOfBirth')?.invalid && employeeForm.get('dateOfBirth')?.touched"
+              class="error-message">
+              <i class="fas fa-exclamation-circle error-icon"></i>
+              Date of birth is required
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-venus-mars label-icon"></i>
+              Gender
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="gender">
+                <option value="" disabled selected>Select Gender</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-heart label-icon"></i>
+              Marital Status
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="maritalStatus">
+                <option value="" disabled selected>Select Marital Status</option>
+                <option value="Single">Single</option>
+                <option value="Married">Married</option>
+                <option value="Divorced">Divorced</option>
+                <option value="Widowed">Widowed</option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-building label-icon"></i>
+              Organization
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="organization" (change)="onOrganizationChange()">
+                <option value="" disabled selected>Select Organization</option>
+                <option *ngFor="let org of organizations; trackBy: trackByOrgId" [value]="org.orgId">
+                  {{ org.orgName }}
+                </option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+        </div>
+          <div class="card-header">
+            <i class="fas fa-graduation-cap card-icon"></i>
+            <h3>Education Details</h3>
+          </div>
+
+          <!-- Primary Education -->
+          <div class="section-divider">
+            <i class="fas fa-book section-icon"></i>
+            <h4>Primary Education</h4>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group" >
+              <label class="form-label">
+                <i class="fas fa-book-open label-icon" *ngIf="employeeForm.get('educationLevel')?.valid && employeeForm.get('educationLevel')?.value"></i>
+                Education Level
+                <span class="required">*</span>
+              </label>
+              <div class="input-container">
+                <select class="form-select" formControlName="educationLevel" (change)="onEducationLevelChange()">
+                  <option value="" disabled selected>Select Education Level</option>
+                  <option value="Secondary">Secondary</option>
+                  <option value="Higher Secondary">Higher Secondary</option>
+                  <option value="Diploma">Diploma</option>
+                  <option value="Undergraduate">Undergraduate</option>
+                  <option value="Postgraduate">Postgraduate</option>
+                  <option value="PhD">PhD</option>
+                  <option value="Other">Other</option>
+                </select>
+                <i class="fas fa-chevron-down select-arrow"></i>
+              </div>
+            </div>
+
+            <ng-container *ngIf="showSchoolFields">
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-school label-icon"></i>
+                  School Name
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="schoolName" placeholder="Enter school name"
+                    [class.is-invalid]="employeeForm.get('schoolName')?.invalid && employeeForm.get('schoolName')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('schoolName')?.valid && employeeForm.get('schoolName')?.value"></i>
+                </div>
+                <div *ngIf="employeeForm.get('schoolName')?.invalid && employeeForm.get('schoolName')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  School name is required
+                </div>
+              </div>
+             
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-book-reader label-icon"></i>
+                  Course Name
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="courseName" placeholder="Enter course name"
+                    [class.is-invalid]="employeeForm.get('courseName')?.invalid && employeeForm.get('courseName')?.touched">
+                </div>
+                <div *ngIf="employeeForm.get('courseName')?.invalid && employeeForm.get('courseName')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Course name is required.
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-calendar label-icon"></i>
+                  Year of Completion
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="number" class="form-input" formControlName="yearOfCompletion" placeholder="Enter year"
+                    [class.is-invalid]="employeeForm.get('yearOfCompletion')?.invalid && employeeForm.get('yearOfCompletion')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('yearOfCompletion')?.valid && employeeForm.get('yearOfCompletion')?.value"></i>
+                </div>
+                <div
+                  *ngIf="employeeForm.get('yearOfCompletion')?.invalid && employeeForm.get('yearOfCompletion')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Year of completion is required and must be a valid year.
+                </div>
+              </div>
+            </ng-container>
+
+            <ng-container *ngIf="showUniversityFields">
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-school label-icon"></i>
+                  Institution Name
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="institutionName"
+                    placeholder="Enter institution name"
+                    [class.is-invalid]="employeeForm.get('institutionName')?.invalid && employeeForm.get('institutionName')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('institutionName')?.valid && employeeForm.get('institutionName')?.value"></i>
+                </div>
+                <div
+                  *ngIf="employeeForm.get('institutionName')?.invalid && employeeForm.get('institutionName')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Institution name is required
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-certificate label-icon"></i>
+                  Degree Name
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="degreeName" placeholder="Enter degree name"
+                    [class.is-invalid]="employeeForm.get('degreeName')?.invalid && employeeForm.get('degreeName')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('degreeName')?.valid && employeeForm.get('degreeName')?.value"></i>
+                </div>
+                <div *ngIf="employeeForm.get('degreeName')?.invalid && employeeForm.get('degreeName')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Degree name is required
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-flask label-icon"></i>
+                  Specialization
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="specialization"
+                    placeholder="Enter specialization">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-calendar label-icon"></i>
+                  Year of Completion
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="number" class="form-input" formControlName="yearOfCompletion" placeholder="Enter year"
+                    [class.is-invalid]="employeeForm.get('yearOfCompletion')?.invalid && employeeForm.get('yearOfCompletion')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('yearOfCompletion')?.valid && employeeForm.get('yearOfCompletion')?.value"></i>
+                </div>
+                <div
+                  *ngIf="employeeForm.get('yearOfCompletion')?.invalid && employeeForm.get('yearOfCompletion')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Year of completion is required and must be a valid year.
+                </div>
+              </div>
+            </ng-container>
+          </div>
+
+       
+
+          <!-- Additional Education Entries -->
+          <div class="additional-educations" *ngIf="educations.controls.length > 0">
+            <div class="education-entry" *ngFor="let education of educations.controls; let i = index; trackBy: trackByQualificationId"
+              [formGroup]="education">
+              <div class="education-header">
+                <div class="education-title">
+                  <i class="fas fa-graduation-cap"></i>
+                  <h5>Additional Education #{{i + 1}}</h5>
+                </div>
+                <button type="button" class="btn btn-danger-outline btn-sm" (click)="removeEducation(i)">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
+
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label">
+                    <i class="fas fa-book-open label-icon"></i>
+                    Education Level
+                    <span class="required">*</span>
+                  </label>
+                  <div class="input-container">
+                    <select class="form-select" formControlName="educationLevel"
+                      (change)="onAdditionalEducationLevelChange(education)">
+                      <option value="" disabled selected>Select Education Level</option>
+                      <option value="Secondary">Secondary</option>
+                      <option value="Higher Secondary">Higher Secondary</option>
+                      <option value="Diploma">Diploma</option>
+                      <option value="Undergraduate">Undergraduate</option>
+                      <option value="Postgraduate">Postgraduate</option>
+                      <option value="PhD">PhD</option>
+                      <option value="Other">Other</option>
+                    </select>
+                    <i class="fas fa-chevron-down select-arrow"></i>
+                  </div>
+                </div>
+
+                <ng-container
+                  *ngIf="education.get('educationLevel')?.value === 'Secondary' || education.get('educationLevel')?.value === 'Higher Secondary'">
+                  <div class="form-group">
+                    <label class="form-label">
+                      <i class="fas fa-school label-icon"></i>
+                      School Name
+                      <span class="required">*</span>
+                    </label>
+                    <div class="input-container">
+                      <input type="text" class="form-input" formControlName="schoolName"
+                        [class.is-invalid]="education.get('schoolName')?.invalid && education.get('schoolName')?.touched">
+                    </div>
+                    <div *ngIf="education.get('schoolName')?.invalid && education.get('schoolName')?.touched"
+                      class="error-message">
+                      <i class="fas fa-exclamation-circle error-icon"></i>
+                      School name is required
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">
+                      <i class="fas fa-book-reader label-icon"></i>
+                      Course Name
+                      <span class="required">*</span>
+                    </label>
+                    <div class="input-container">
+                      <input type="text" class="form-input" formControlName="courseName" placeholder="Enter course name"
+                        [class.is-invalid]="education.get('courseName')?.invalid && education.get('courseName')?.touched">
+                    </div>
+                    <div *ngIf="education.get('courseName')?.invalid && education.get('courseName')?.touched"
+                      class="error-message">
+                      <i class="fas fa-exclamation-circle error-icon"></i>
+                      Course name is required.
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">
+                      <i class="fas fa-calendar label-icon"></i>
+                      Year of Completion
+                      <span class="required">*</span>
+                    </label>
+                    <div class="input-container">
+                      <input type="number" class="form-input" formControlName="yearOfCompletion"
+                        [class.is-invalid]="education.get('yearOfCompletion')?.invalid && education.get('yearOfCompletion')?.touched">
+                    </div>
+                    <div
+                      *ngIf="education.get('yearOfCompletion')?.invalid && education.get('yearOfCompletion')?.touched"
+                      class="error-message">
+                      <i class="fas fa-exclamation-circle error-icon"></i>
+                      Year of completion is required and must be a valid year.
+                    </div>
+                  </div>
+                
+                </ng-container>
+
+                <ng-container
+                  *ngIf="education.get('educationLevel')?.value !== 'Secondary' && education.get('educationLevel')?.value !== 'Higher Secondary'">
+                  <div class="form-group">
+                    <label class="form-label">
+                      <i class="fas fa-school label-icon"></i>
+                      Institution Name
+                      <span class="required">*</span>
+                    </label>
+                    <div class="input-container">
+                      <input type="text" class="form-input" formControlName="institutionName"
+                        [class.is-invalid]="education.get('institutionName')?.invalid && education.get('institutionName')?.touched">
+                    </div>
+                    <div *ngIf="education.get('institutionName')?.invalid && education.get('institutionName')?.touched"
+                      class="error-message">
+                      <i class="fas fa-exclamation-circle error-icon"></i>
+                      Institution name is required
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label">
+                      <i class="fas fa-certificate label-icon"></i>
+                      Degree Name
+                      <span class="required">*</span>
+                    </label>
+                    <div class="input-container">
+                      <input type="text" class="form-input" formControlName="degreeName"
+                        [class.is-invalid]="education.get('degreeName')?.invalid && education.get('degreeName')?.touched">
+                    </div>
+                    <div *ngIf="education.get('degreeName')?.invalid && education.get('degreeName')?.touched"
+                      class="error-message">
+                      <i class="fas fa-exclamation-circle error-icon"></i>
+                      Degree name is required
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label">
+                      <i class="fas fa-flask label-icon"></i>
+                      Specialization
+                    </label>
+                    <div class="input-container">
+                      <input type="text" class="form-input" formControlName="specialization">
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label">
+                      <i class="fas fa-calendar label-icon"></i>
+                      Year of Completion
+                      <span class="required">*</span>
+                    </label>
+                    <div class="input-container">
+                      <input type="number" class="form-input" formControlName="yearOfCompletion"
+                        [class.is-invalid]="education.get('yearOfCompletion')?.invalid && education.get('yearOfCompletion')?.touched">
+                    </div>
+                    <div
+                      *ngIf="education.get('yearOfCompletion')?.invalid && education.get('yearOfCompletion')?.touched"
+                      class="error-message">
+                      <i class="fas fa-exclamation-circle error-icon"></i>
+                      Year of completion is required and must be a valid year.
+                    </div>
+                    
+                  </div>
+                </ng-container>
+              </div>
+            </div>
+          </div>
+           <!-- Additional Education Button -->
+           <div class="add-more-container">
+            <button type="button" class="btn btn-outline" (click)="addEducation()">
+              <i class="fas fa-plus"></i>
+              Add More Education
+            </button>
+          </div>
+      </div>
+
+      <!-- Contact & Address Information Tab -->
+      <div *ngIf="isTabActive('contact-address')" class="form-card">
+    
+        <!-- Contact Information Section -->
+        <div class="section-divider">
+          <i class="fas fa-phone section-icon"></i>
+          <h4>Contact Types</h4>
+        </div>
+
+        <div class="form-grid">
+          <!-- Primary Email -->
+          <div class="form-group">
+            <label class="form-label" for="emailPrimary">
+              <i class="fas fa-envelope label-icon"></i>
+              Primary Email
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="email" id="emailPrimary" formControlName="email"
+                     class="form-input" placeholder="Enter primary email address" />
+              <div *ngIf="employeeForm.get('email')?.invalid && employeeForm.get('email')?.touched"
+                   class="invalid-feedback d-block">
+                <div *ngIf="employeeForm.get('email')?.errors?.['required']">Primary email is required.</div>
+                <div *ngIf="employeeForm.get('email')?.errors?.['email']">Please enter a valid email address.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Phone -->
+          <div class="form-group">
+            <label class="form-label" for="phonePrimary">
+              <i class="fas fa-phone label-icon"></i>
+              Primary Phone
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="text" id="phonePrimary" formControlName="phonePrimary"
+                     class="form-input" placeholder="Enter primary phone number" />
+              <div *ngIf="employeeForm.get('phonePrimary')?.invalid && employeeForm.get('phonePrimary')?.touched"
+                   class="invalid-feedback d-block">
+                <div *ngIf="employeeForm.get('phonePrimary')?.errors?.['required']">Primary phone number is required.</div>
+                <div *ngIf="employeeForm.get('phonePrimary')?.errors?.['pattern']">Please enter a valid phone number (digits only).</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Secondary Email -->
+          <div class="form-group">
+            <label class="form-label" for="emailSecondary">
+              <i class="fas fa-envelope label-icon"></i>
+              Secondary Email
+            </label>
+            <div class="input-container">
+              <input type="email" id="emailSecondary" formControlName="emailSecondary"
+                     class="form-input" placeholder="Enter secondary email address" />
+              <div *ngIf="employeeForm.get('emailSecondary')?.invalid && employeeForm.get('emailSecondary')?.touched"
+                   class="invalid-feedback d-block">
+                <div *ngIf="employeeForm.get('emailSecondary')?.errors?.['email']">Please enter a valid email address.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Secondary Phone -->
+          <div class="form-group">
+            <label class="form-label" for="phoneSecondary">
+              <i class="fas fa-phone label-icon"></i>
+              Secondary Phone
+            </label>
+            <div class="input-container">
+              <input type="text" id="phoneSecondary" formControlName="phoneSecondary"
+                     class="form-input" placeholder="Enter secondary phone number" />
+              <div *ngIf="employeeForm.get('phoneSecondary')?.invalid && employeeForm.get('phoneSecondary')?.touched"
+                   class="invalid-feedback d-block">
+                <div *ngIf="employeeForm.get('phoneSecondary')?.errors?.['pattern']">Please enter a valid phone number (digits only).</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Address Information Section -->
+        <div class="card-header">
+          <i class="fas fa-map-marker-alt card-icon"></i>
+          <h3>Address Information</h3>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-home label-icon"></i>
+              Address Type
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="addressType">
+                <option value="Permanent">Permanent</option>
+                <option value="Temporary">Temporary</option>
+                <option value="Correspondence">Correspondence</option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese' && !isSweetAlertActive && !showUserCreationModal">
+            <label class="form-label">
+              <i class="fas fa-city label-icon"></i>
+              Dzongkhag
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <div class="searchable-dropdown">
+                <div class="search-input-container">
+                  <input type="text" class="form-input" formControlName="dzongkhag" placeholder="Search Dzongkhag..."
+                    (input)="filterDzongkhags($event.target?.value)" (focus)="onDzongkhagInputFocus()"
+                    (blur)="onDzongkhagInputBlur()"
+                    [class.is-invalid]="employeeForm.get('dzongkhag')?.invalid && employeeForm.get('dzongkhag')?.touched">
+                  <i class="fas fa-chevron-down dropdown-arrow"></i>
+                </div>
+                <div class="dropdown-options" *ngIf="showDzongkhagDropdown && filteredDzongkhags.length > 0">
+                  <div *ngFor="let dzongkhag of filteredDzongkhags.slice(0, 5); trackBy: trackByDzongkhag" class="dropdown-option"
+                    (click)="selectDzongkhag(dzongkhag)">
+                    {{ dzongkhag }}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div *ngIf="employeeForm.get('dzongkhag')?.invalid && employeeForm.get('dzongkhag')?.touched"
+              class="error-message">
+              <i class="fas fa-exclamation-circle error-icon"></i>
+              Dzongkhag is required
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-map-pin label-icon"></i>
+              {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Geowg' : 'Address Line 1' }}
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="text" class="form-input" formControlName="addressLine1"
+                [placeholder]="employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Enter geowg' : 'Enter address line 1'"
+                [class.is-invalid]="employeeForm.get('addressLine1')?.invalid && employeeForm.get('addressLine1')?.touched">
+              <i class="fas fa-check-circle input-suffix-icon"
+                *ngIf="employeeForm.get('addressLine1')?.valid && employeeForm.get('addressLine1')?.value"></i>
+            </div>
+            <div *ngIf="employeeForm.get('addressLine1')?.invalid && employeeForm.get('addressLine1')?.touched"
+              class="error-message">
+              <i class="fas fa-exclamation-circle error-icon"></i>
+              {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Geowg is required' : 'Address line 1 is
+              required' }}
+            </div>
+          </div>
+
+          <div class="form-group" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese'">
+            <label class="form-label">
+              <i class="fas fa-map label-icon"></i>
+              Village
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="text" class="form-input" formControlName="thromde" placeholder="Enter village"
+                [class.is-invalid]="employeeForm.get('thromde')?.invalid && employeeForm.get('thromde')?.touched">
+              <i class="fas fa-check-circle input-suffix-icon"
+                *ngIf="employeeForm.get('thromde')?.valid && employeeForm.get('thromde')?.value"></i>
+            </div>
+            <div *ngIf="employeeForm.get('thromde')?.invalid && employeeForm.get('thromde')?.touched"
+              class="error-message">
+              <i class="fas fa-exclamation-circle error-icon"></i>
+              Village is required
+            </div>
+          </div>
+
+          <div class="form-group" *ngIf="employeeForm.get('nationality')?.value !== 'Bhutanese'">
+            <label class="form-label">
+              <i class="fas fa-map-pin label-icon"></i>
+              Address Line 2
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="text" class="form-input" formControlName="addressLine2" placeholder="Enter address line 2"
+                [class.is-invalid]="employeeForm.get('addressLine2')?.invalid && employeeForm.get('addressLine2')?.touched">
+              <i class="fas fa-check-circle input-suffix-icon"
+                *ngIf="employeeForm.get('addressLine2')?.valid && employeeForm.get('addressLine2')?.value"></i>
+            </div>
+            <div *ngIf="employeeForm.get('addressLine2')?.invalid && employeeForm.get('addressLine2')?.touched"
+              class="error-message">
+              <i class="fas fa-exclamation-circle error-icon"></i>
+              Address line 2 is required
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Employment Details Tab -->
+      <div *ngIf="isTabActive('employment')" class="form-card">
+        <div class="card-header">
+          <i class="fas fa-briefcase card-icon"></i>
+          <h3>Employment Details</h3>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-map-marker label-icon"></i>
+              Branch
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="location" (change)="onBranchChangeInForm()">
+                <option value="" disabled selected>Select Branch</option>
+                <option *ngFor="let branch of branches; trackBy: trackByBranchId" [value]="branch.branchName">
+                  {{ branch.branchName }}
+                </option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-sitemap label-icon"></i>
+              Department
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="department" (change)="onDepartmentChange()"
+                [disabled]="!employeeForm.get('location')?.value">
+                <option value="" disabled selected>Select Department</option>
+                <option *ngFor="let dept of formDepartments; trackBy: trackByDeptId" [value]="dept.dept_id">
+                  {{ dept.dept_name }}
+                </option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-calendar-plus label-icon"></i>
+              Date of Hire
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <input type="date" class="form-input" formControlName="hireDate"
+                [class.is-invalid]="employeeForm.get('hireDate')?.invalid && employeeForm.get('hireDate')?.touched">
+              <i class="fas fa-check-circle input-suffix-icon"
+                *ngIf="employeeForm.get('hireDate')?.valid && employeeForm.get('hireDate')?.value"></i>
+            </div>
+            <div *ngIf="employeeForm.get('hireDate')?.invalid && employeeForm.get('hireDate')?.touched"
+              class="error-message">
+              <i class="fas fa-exclamation-circle error-icon"></i>
+              Hire date is required
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-user-tie label-icon"></i>
+              Employment Type
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="employmentType">
+                <option value="" disabled selected>Select Employment Type</option>
+                <option value="Regular">Regular</option>
+                <option value="Contract">Contract</option>
+                <option value="Temporary">Temporary</option>
+                <option value="Probation">Probation</option>
+                <option value="Intern">Intern</option>
+                <option value="Consultant">Consultant</option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-user-tag label-icon"></i>
+              Position
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="position"
+                [disabled]="!employeeForm.get('department')?.value">
+                <option value="" disabled selected>Select Position</option>
+                <option *ngFor="let pos of filteredPositions; trackBy: trackByPositionId" [value]="pos.positionId">
+                  {{ pos.positionName }}
+                </option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-layer-group label-icon"></i>
+              Grade
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="grade" (change)="onGradeChange($event)">
+                <option value="" disabled selected>Select Grade</option>
+                <option *ngFor="let grade of grades; trackBy: trackByGradeId" [value]="grade.gradeId">
+                  {{ grade.gradeName }} ({{ grade.gradeCode }})
+                </option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-clock label-icon"></i>
+              Shift
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="shift">
+                <option value="" disabled selected>Select Shift</option>
+                <option *ngFor="let shift of shifts; trackBy: trackByShiftId" [value]="shift.shiftId">
+                  {{ shift.shiftName }} ({{ shift.startTime }} - {{ shift.endTime }})
+                </option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-toggle-on label-icon"></i>
+              Employment Status
+              <span class="required">*</span>
+            </label>
+            <div class="input-container">
+              <ng-container *ngIf="!isEditMode">
+                <input type="text" class="form-input" formControlName="employmentStatus" value="Active" readonly>
+              </ng-container>
+              <ng-container *ngIf="isEditMode">
+                <select class="form-select" formControlName="employmentStatus">
+                  <option value="" disabled selected>Select Status</option>
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                  <option value="On Leave">On Leave</option>
+                </select>
+                <i class="fas fa-chevron-down select-arrow"></i>
+              </ng-container>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Banking & Payroll Information Tab -->
+      <div *ngIf="isTabActive('banking-payroll')" class="form-card">
+        <div class="card-header">
+          <i class="fas fa-university card-icon"></i>
+          <h3>Banking & Payroll Information</h3>
+        </div>
+
+        <!-- Bank Details Section -->
+        <div class="section-divider">
+          <i class="fas fa-university section-icon"></i>
+          <h4>Bank Details</h4>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-university label-icon"></i>
+              Bank Name
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="bankName">
+                <option value="" disabled selected>Select Bank</option>
+                <option value="DK">DK</option>
+                <option value="Bhutan Development Bank">Bhutan Development Bank</option>
+                <option value="Druk PNB">Druk PNB</option>
+                <option value="Bank Of Bhutan">Bank Of Bhutan</option>
+                <option value="T-Bank">T-Bank</option>
+                <option value="Bhutan National Bank">Bhutan National Bank</option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-credit-card label-icon"></i>
+              Account Number
+            </label>
+            <div class="input-container">
+              <input type="text" class="form-input" formControlName="accountNumber"
+                placeholder="Enter account number">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">
+              <i class="fas fa-wallet label-icon"></i>
+              Account Type
+            </label>
+            <div class="input-container">
+              <select class="form-select" formControlName="accountType">
+                <option value="" disabled selected>Select Account Type</option>
+                <option value="Savings">Savings</option>
+                <option value="Current">Current</option>
+                <option value="Fixed Deposit">Fixed Deposit</option>
+              </select>
+              <i class="fas fa-chevron-down select-arrow"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Employment History Tab -->
+      <div *ngIf="isTabActive('previous-employment')" class="form-card">
+        <div class="card-header">
+          <i class="fas fa-history card-icon"></i>
+          <h3>Employment History</h3>
+        </div>
+
+        <div class="form-grid" *ngIf="previousEmployments.length === 0">
+          <p class="text-muted">No previous employment records added yet.</p>
+        </div>
+
+        <div *ngFor="let employment of previousEmployments.controls; let i = index; trackBy: trackByPreviousEmploymentIndex" [formGroup]="employment"
+          class="previous-employment-entry card">
+          <div class="card-header-small employment-header">
+            <h5>Previous Employment #{{i + 1}}</h5>
+            <button type="button" class="btn btn-danger-outline btn-sm delete-employment-btn" (click)="removePreviousEmployment(i)">
+              <i class="fas fa-trash"></i> Delete
+            </button>
+          </div>
+
+          <div class="form-grid card-body">
+            <div class="form-group">
+              <label class="form-label"><i class="fas fa-building label-icon"></i>Company Name</label>
+              <div class="input-container">
+                <input type="text" class="form-input" formControlName="companyName" placeholder="Enter company name">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label"><i class="fas fa-user-tie label-icon"></i>Job Title</label>
+              <div class="input-container">
+                <input type="text" class="form-input" formControlName="jobTitle" placeholder="Enter job title">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label"><i class="fas fa-calendar-alt label-icon"></i>Start Date</label>
+              <div class="input-container">
+                <input type="date" class="form-input" formControlName="startDate">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label"><i class="fas fa-calendar-alt label-icon"></i>End Date</label>
+              <div class="input-container">
+                <input type="date" class="form-input" formControlName="endDate">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label"><i class="fas fa-comment-alt label-icon"></i>Reason for Leaving</label>
+              <div class="input-container">
+                <textarea class="form-input" rows="3" formControlName="reasonForLeaving"
+                  placeholder="Enter reason for leaving"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="add-more-container mt-3">
+          <button type="button" class="btn btn-outline" (click)="addPreviousEmployment()">
+            <i class="fas fa-plus"></i> Add Previous Employment
+          </button>
+        </div>
+      </div>
+
+      <!-- Placeholder for Documents Tab (if uncommented in navigation) -->
+      <!-- <div *ngIf="isTabActive('documents')" class="form-card">
+        <div class="card-header">
+          <i class="fas fa-file-alt card-icon"></i>
+          <h3>Document Upload</h3>
+        </div>
+
+        <div class="upload-section">
+          <div class="file-upload-area" (click)="triggerFileInput()">
+            <input #fileInput type="file" class="d-none" (change)="onFileSelected($event)" multiple>
+            <div class="upload-content">
+              <div class="upload-icon">
+                <i class="fas fa-cloud-upload-alt"></i>
+              </div>
+              <div class="upload-text">
+                <h4>Drag & drop files here or click to browse</h4>
+                <p class="upload-subtitle">Supported formats: PDF, DOCX, XLSX, JPG, PNG (Max 5MB each)</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="selected-files" *ngIf="selectedFiles.length > 0">
+            <div class="section-divider">
+              <i class="fas fa-paperclip section-icon"></i>
+              <h4>Selected Files</h4>
+            </div>
+
+            <div class="file-list">
+              <div class="file-item" *ngFor="let file of selectedFiles; let i = index; trackBy: trackByFile">
+                <div class="file-info">
+                  <div class="file-icon">
+                    <i [class]="getFileIconClass(file.name)"></i>
+                  </div>
+                  <div class="file-details">
+                    <div class="file-name">{{ file.name }}</div>
+                    <div class="file-size">{{ formatFileSize(file.size) }}</div>
+                  </div>
+                </div>
+                <button class="btn btn-danger-outline btn-sm" (click)="removeFile(i)">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>-->
+    </div>
+
+    <!-- New Footer for Action Buttons -->
+    <div class="form-footer-actions">
+      <button type="button" class="btn btn-secondary" (click)="resetForm()" [disabled]="isSaving">
+        <i class="fas fa-undo"></i>
+        Reset Form
+      </button>
+
+      <button type="button" class="btn btn-secondary" (click)="goBack()" [disabled]="isSaving">
+        <i class="fas fa-arrow-left"></i>
+        Cancel
+      </button>
+
+      <button type="button" class="btn btn-secondary" *ngIf="activeTab !== 'basic'" (click)="goToPreviousTab()"
+        [disabled]="isSaving">
+        <i class="fas fa-arrow-left"></i>
+        Previous
+      </button>
+
+      <button type="button" class="btn btn-primary" *ngIf="activeTab !== 'previous-employment'" (click)="goToNextTab()"
+        [disabled]="isSaving || !isCurrentTabValid()">
+        <span class="btn-content">
+          <i class="fas fa-arrow-right"></i>
+          Next
+        </span>
+      </button>
+
+      <button type="submit" class="btn btn-primary" *ngIf="activeTab === 'previous-employment'"
+        [disabled]="isSaving || employeeForm.invalid">
+        <span *ngIf="!isSaving" class="btn-content">
+          <i class="fas fa-save"></i>
+          Save Employee
+        </span>
+        <span *ngIf="isSaving" class="btn-content">
+          <i class="fas fa-spinner spinning"></i>
+          Saving...
+        </span>
+      </button>
+    </div>
+  </form>
+
+  <!-- Success Modal -->
+  <div class="modal-overlay" [class.show]="showUserCreationModal" *ngIf="showUserCreationModal">
+    <div class="modal-container">
+      <div class="modal-header">
+        <div class="modal-header-content">
+          <div class="modal-icon success">
+            <i class="fas fa-check-circle"></i>
+          </div>
+          <div class="modal-title">
+            <h3>Employee Saved Successfully!</h3>
+            <p>Employee {{ newEmployeeCode }} has been created</p>
+          </div>
+        </div>
+        <button type="button" class="modal-close-btn" (click)="closeUserCreationModal()">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="success-alert">
+          <i class="fas fa-check-circle"></i>
+          <div class="alert-content">
+            <strong>Success!</strong>
+            <span>Employee <strong>{{ newEmployeeCode }}</strong>
+              ({{ newEmployeeDetails?.firstName }} {{ newEmployeeDetails?.lastName }})
+              has been saved successfully!</span>
+          </div>
+        </div>
+
+        <div class="info-alert">
+          <i class="fas fa-info-circle"></i>
+          <div class="alert-content">
+            <strong>Create User Account?</strong>
+            <span>Would you like to create a user account for this employee? The system will use the employee details
+              stored in the database.</span>
+          </div>
+        </div>
+
+        <div class="user-details-grid">
+          <div class="details-card">
+            <div class="card-header-small">
+              <i class="fas fa-user"></i>
+              <h4>Employee Details</h4>
+            </div>
+            <div class="details-list">
+              <div class="detail-item">
+                <span class="label">Employee Code:</span>
+                <span class="value">{{ newEmployeeCode }}</span>
+              </div>
+              <div class="detail-item">
+                <span class="label">Name:</span>
+                <span class="value">{{ newEmployeeDetails?.firstName }} {{ newEmployeeDetails?.lastName }}</span>
+              </div>
+              <div class="detail-item">
+                <span class="label">Department:</span>
+                <span class="value">{{ newEmployeeDetails?.department }}</span>
+              </div>
+              <div class="detail-item">
+                <span class="label">Position:</span>
+                <span class="value">{{ newEmployeeDetails?.position }}</span>
+              </div>
+              <div class="detail-item">
+                <span class="label">Email:</span>
+                <span class="value">{{ newEmployeeDetails?.email }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="details-card">
+            <div class="card-header-small">
+              <i class="fas fa-user-cog"></i>
+              <h4>User Account Details</h4>
+            </div>
+            <div class="user-form">
+              <div class="form-group">
+                <label class="form-label">Username</label>
+                <div class="input-container">
+                  <input type="text" class="form-input" [value]="newEmployeeCode" readonly>
+                </div>
+                <small class="help-text">Will use employee code as username</small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Email</label>
+                <div class="input-container">
+                  <input type="text" class="form-input" [value]="newEmployeeDetails?.email || 'From employee database'"
+                    readonly>
+                </div>
+              </div>
+
+              <div class="checkbox-group">
+                <input type="checkbox" id="passwordChange" checked disabled>
+                <label for="passwordChange">Password change required on first login</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="warning-alert">
+          <i class="fas fa-exclamation-triangle"></i>
+          <div class="alert-content">
+            <strong>Note:</strong>
+            <span>The User will be created through your Confirmation.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="declineUserCreation()" [disabled]="isCreatingUser">
+          Skip for Now
+        </button>
+        <button type="button" class="btn btn-primary" (click)="confirmUserCreation()" [disabled]="isCreatingUser">
+          <span *ngIf="!isCreatingUser" class="btn-content">
+            <i class="fas fa-user-plus"></i>
+            Create User Account
+          </span>
+          <span *ngIf="isCreatingUser" class="btn-content">
+            <i class="fas fa-spinner spinning"></i>
+            Creating...
+          </span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- Profile Upload Modal -->
+<div class="modal-overlay" [class.show]="showProfileUploadModal" *ngIf="showProfileUploadModal">
+  <div class="modal-container">
+    <div class="modal-header">
+      <div class="modal-header-content">
+        <div class="modal-icon primary">
+          <i class="fas fa-camera"></i>
+        </div>
+        <div class="modal-title">
+          <h3>Upload Profile Picture</h3>
+          <p>Add a profile picture for {{ newEmployeeDetails?.firstName }} {{ newEmployeeDetails?.lastName }}</p>
+        </div>
+      </div>
+      <button type="button" class="modal-close-btn" (click)="skipProfileUpload()">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="info-alert">
+        <i class="fas fa-info-circle"></i>
+        <div class="alert-content">
+          <strong>Optional but Recommended</strong>
+          <span>Adding a profile picture helps with identification. You can skip this and add one later.</span>
+        </div>
+      </div>
+
+      <div class="upload-section">
+        <div class="profile-preview-container">
+          <div class="profile-preview" [class.has-image]="profileImagePreview">
+            <img *ngIf="profileImagePreview" [src]="profileImagePreview" alt="Profile Preview">
+            <div *ngIf="!profileImagePreview" class="placeholder">
+              <i class="fas fa-user"></i>
+            </div>
+          </div>
+          <div class="profile-actions">
+            <input #profileInput type="file" class="d-none" accept="image/*" (change)="onProfileImageSelected($event)">
+            <button type="button" class="btn btn-outline" (click)="triggerProfileInput()">
+              <i class="fas fa-upload"></i>
+              Select Image
+            </button>
+            <button *ngIf="profileImagePreview" type="button" class="btn btn-danger-outline" (click)="removeProfileImage()">
+              <i class="fas fa-trash"></i>
+              Remove
+            </button>
+          </div>
+        </div>
+
+        <div class="upload-requirements">
+          <h4>Image Requirements:</h4>
+          <ul>
+            <li>File types: JPG, PNG, or GIF</li>
+            <li>Maximum file size: 2MB</li>
+            <li>Recommended dimensions: 300x300 pixels</li>
+            <li>Square images work best</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="selected-file-info" *ngIf="selectedProfileImage">
+        <div class="file-item">
+          <div class="file-info">
+            <div class="file-icon">
+              <i class="fas fa-file-image"></i>
+            </div>
+            <div class="file-details">
+              <div class="file-name">{{ selectedProfileImage.name }}</div>
+              <div class="file-size">{{ formatFileSize(selectedProfileImage.size) }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" (click)="skipProfileUpload()" [disabled]="isUploadingProfile">
+        Skip for Now
+      </button>
+      <button type="button" class="btn btn-primary" (click)="uploadProfileImage()" [disabled]="!selectedProfileImage || isUploadingProfile">
+        <span *ngIf="!isUploadingProfile" class="btn-content">
+          <i class="fas fa-upload"></i>
+          Upload Profile Picture
+        </span>
+        <span *ngIf="isUploadingProfile" class="btn-content">
+          <i class="fas fa-spinner spinning"></i>
+          Uploading...
+        </span>
+      </button>
+    </div>
+  </div>
+</div>

@@ -53,6 +53,12 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  
+  @media (max-width: 768px) {
+    flex-direction: column; /* Stack title and buttons vertically */
+    align-items: flex-start; /* Align stacked items to the start */
+    gap: 15px; /* Add some space between stacked items */
+  }
 }
 
 /* Tab Navigation */
@@ -68,14 +74,24 @@
   // background: white;
   border-radius: 8px;
   box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-  overflow: hidden;
+  overflow-x: auto; /* Allow horizontal scrolling for tabs */
+  -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
   width: auto; /* Change from 100% to auto */
   justify-content: flex-start; /* Align tabs to the left */
+  
+  @media (max-width: 576px) {
+    flex-wrap: nowrap; /* Prevent wrapping for very small screens if horizontal scroll is preferred */
+    justify-content: space-between; /* Distribute tabs evenly when not wrapping */
+  }
 }
 
 .tab-item {
   margin: 0;
   flex: 0 0 auto; /* Don't grow or shrink - use natural width */
+  
+  @media (max-width: 576px) {
+    flex-basis: auto; /* Allow items to determine their own size */
+  }
 }
 
 .tab-link {
@@ -120,7 +136,6 @@
 
 /* Cards Container - UPDATED FOR SAME HEIGHT */
 .cards-container {
-  height: 550px;
   display: flex;
   gap: 20px;
   align-items: stretch; /* Changed from flex-start to stretch */
@@ -137,6 +152,10 @@
   flex-direction: column;
   align-items: center;
   /* Removed fixed min-height, let it stretch naturally */
+  
+  @media (max-width: 992px) {
+    width: 100%; /* Take full width on smaller screens */
+  }
 }
 
 /* Details Card (Right) - UPDATED FOR SAME HEIGHT */
@@ -146,7 +165,6 @@
   padding: 30px;
   flex: 1;
   box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-  min-height: 550px;
   display: flex; /* Added flex */
   flex-direction: column; /* Stack content vertically */
 }
@@ -186,10 +204,426 @@
 }
 
 .profile-image-wrapper:hover .profile-image {
-  transform: scale(0.03);
+  // transform: scale(0.03);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.15);
 }
+/* Passport size dimensions (35mm x 45mm converted to pixels) */
+.passport-size {
+  width: 132px;  /* 35mm at 96dpi */
+  height: 170px; /* 45mm at 96dpi */
+  object-fit: cover;
+}
 
+.profile-image-wrapper.passport-size {
+  width: 132px;
+  height: 170px;
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+/* Modal Styles */
+.modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(0, 0, 0, 0.5);
+  z-index: 1050;
+  display: none;
+}
+.document-viewer {
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fafafa;
+}
+
+.modal-backdrop.show {
+  display: block;
+}
+
+.modal-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1060;
+  width: 90%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.modal-content {
+  border: none;
+  border-radius: 0.5rem;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+.modal-header {
+  border-bottom: 1px solid #dee2e6;
+  padding: 1rem 1.5rem;
+}
+
+.modal-title {
+  margin-bottom: 0;
+  font-weight: 600;
+}
+
+.modal-body {
+  padding: 1.5rem;
+}
+
+.modal-footer {
+  border-top: 1px solid #dee2e6;
+  padding: 1rem 1.5rem;
+}
+
+/* File Upload Area */
+.file-upload-area {
+  border: 2px dashed #dee2e6;
+  border-radius: 8px;
+  padding: 2rem;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  background-color: #f8f9fa;
+}
+
+.file-upload-area:hover,
+.file-upload-area.drag-over {
+  border-color: #007bff;
+  background-color: #e9f0ff;
+}
+
+.file-upload-area i {
+  color: #6c757d;
+  margin-bottom: 0.5rem;
+}
+
+/* File List */
+.file-list {
+  margin-top: 1rem;
+}
+
+.file-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem;
+  border: 1px solid #e9ecef;
+  border-radius: 4px;
+  margin-bottom: 0.5rem;
+  background-color: #f8f9fa;
+}
+
+.file-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.file-details {
+  display: flex;
+  flex-direction: column;
+}
+
+.file-name {
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+.file-size {
+  font-size: 0.75rem;
+  color: #6c757d;
+}
+
+/* Action Buttons */
+.action-buttons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.btn-icon {
+  padding: 0.375rem;
+  border-radius: 4px;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+}
+
+.btn-info {
+  background-color: #17a2b8;
+  color: white;
+}
+
+.btn-danger {
+  background-color: #dc3545;
+  color: white;
+}
+
+.btn-icon:hover {
+  opacity: 0.9;
+}
+
+/* Empty State */
+.empty-state {
+  text-align: center;
+  padding: 2rem;
+  color: #6c757d;
+}
+
+.empty-state i {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+  color: #dee2e6;
+}
+
+.empty-state p {
+  margin-bottom: 1.5rem;
+}
+
+/* Badges */
+.badge-blue {
+  background-color: #007bff;
+  color: white;
+}
+
+.badge-purple {
+  background-color: #6f42c1;
+  color: white;
+}
+
+.badge-info {
+  background-color: #17a2b8;
+  color: white;
+}
+/* Modal Backdrop */
+.modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1040;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: none;
+}
+
+.modal-backdrop.show {
+  display: block;
+}
+
+/* Modal Container */
+.modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1050;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  outline: 0;
+  display: none;
+}
+
+.modal.show {
+  display: block;
+}
+
+/* Modal Dialog - Centered and Small */
+.modal-dialog {
+  position: relative;
+  width: auto;
+  margin: 0.5rem;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  min-height: calc(100% - 1rem);
+}
+
+.modal-dialog-centered {
+  display: flex;
+  align-items: center;
+  min-height: calc(100% - 1rem);
+}
+
+/* Modal Content - Small Size */
+.modal-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  pointer-events: auto;
+  background-color: #fff;
+  background-clip: padding-box;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 0.5rem;
+  outline: 0;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+  max-width: 700px; /* Smaller width */
+  margin: 0 auto; /* Center horizontally */
+  
+  /* Additional properties for vertical centering */
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-height: 90vh; /* Prevent modal from being too tall */
+  overflow-y: auto; /* Add scroll if content is too tall */
+}
+
+/* Modal Header */
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 1rem;
+  border-bottom: 1px solid #dee2e6;
+  border-top-left-radius: calc(0.5rem - 1px);
+  border-top-right-radius: calc(0.5rem - 1px);
+}
+
+.modal-title {
+  margin-bottom: 0;
+  line-height: 1.5;
+  font-size: 1.1rem;
+  font-weight: 500;
+}
+
+.btn-close {
+  padding: 0.5rem;
+  margin: -0.5rem -0.5rem -0.5rem auto;
+  background: transparent;
+  border: 0;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: #000;
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+.btn-close:hover {
+  opacity: 0.75;
+}
+
+/* Modal Body */
+.modal-body {
+  position: relative;
+  flex: 1 1 auto;
+  padding: 1rem;
+  font-size: 0.9rem;
+}
+
+/* Modal Footer */
+.modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.75rem;
+  border-top: 1px solid #dee2e6;
+  border-bottom-right-radius: calc(0.5rem - 1px);
+  border-bottom-left-radius: calc(0.5rem - 1px);
+}
+
+.modal-footer > * {
+  margin: 0.25rem;
+}
+
+/* Responsive adjustments */
+@media (min-width: 576px) {
+  .modal-dialog {
+    max-width: 400px; /* Fixed small width */
+    margin: 1.75rem auto;
+  }
+  
+  .modal-dialog-centered {
+    min-height: calc(100% - 3.5rem);
+  }
+}
+
+/* Button styles for modal */
+.btn {
+  display: inline-block;
+  font-weight: 400;
+  line-height: 1.5;
+  color: #212529;
+  text-align: center;
+  text-decoration: none;
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+  background-color: transparent;
+  border: 1px solid transparent;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.9rem;
+  border-radius: 0.25rem;
+  transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out, 
+              border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.btn-primary {
+  color: #fff;
+  background-color: #0d6efd;
+  border-color: #0d6efd;
+}
+
+.btn-primary:hover {
+  background-color: #0b5ed7;
+  border-color: #0a58ca;
+}
+
+.btn-secondary {
+  color: #fff;
+  background-color: #6c757d;
+  border-color: #6c757d;
+}
+
+.btn-secondary:hover {
+  background-color: #5c636a;
+  border-color: #565e64;
+}
+.profile-image-placeholder.passport-size {
+  width: 132px;
+  height: 170px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #f0f0f0;
+  border: 1px dashed #ccc;
+}
+
+.profile-image.passport-size {
+  width: 100%;
+  height: 100%;
+}
+
+/* Camera icon positioning for passport size */
+.profile-image-wrapper.passport-size .camera-icon-overlay {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .passport-size {
+    width: 100px;
+    height: 130px;
+  }
+  
+  .profile-image-wrapper.passport-size,
+  .profile-image-placeholder.passport-size {
+    width: 100px;
+    height: 130px;
+  }
+}
 .camera-icon-overlay {
   position: absolute;
   bottom: 20px;
@@ -208,7 +642,7 @@
 }
 
 .camera-icon-overlay:hover {
-  transform: scale(1.1);
+  // transform: scale(1.1);
   box-shadow: 0 4px 12px rgba(0, 123, 255, 0.5);
 }
 
@@ -1257,7 +1691,40 @@
     padding: 20px;
   }
 }
+.pagination-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 20px;
+  padding: 10px;
+  border-top: 1px solid #eee;
+}
 
+.btn-pagination {
+  background-color: #f8f9fa;
+  border: 1px solid #dee2e6;
+  padding: 6px 12px;
+  margin: 0 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-pagination:hover:not(:disabled) {
+  background-color: #e9ecef;
+  border-color: #adb5bd;
+}
+
+.btn-pagination:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pagination-info {
+  margin: 0 15px;
+  font-weight: 500;
+  color: #495057;
+}
 /* Alternative Fixed Height Approach - Uncomment if needed */
 /*
 .overview-card,

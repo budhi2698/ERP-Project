@@ -89,13 +89,18 @@ export class AuthInterceptor implements HttpInterceptor {
   }
 
   private addTokenHeader(request: HttpRequest<any>, token: string): HttpRequest<any> {
-    return request.clone({
-      setHeaders: {
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      }
-    });
+    const setHeaders: { [key: string]: string } = {
+      'Authorization': `Bearer ${token}`,
+      'Accept': 'application/json'
+    };
+
+    // Do NOT set Content-Type for FormData so the browser can set multipart boundaries
+    const isFormData = request.body instanceof FormData;
+    if (!isFormData) {
+      setHeaders['Content-Type'] = 'application/json';
+    }
+
+    return request.clone({ setHeaders });
   }
 
   private handleUnauthorizedError(request: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {

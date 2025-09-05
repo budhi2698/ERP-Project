@@ -341,8 +341,7 @@ export class JobPositionComponent implements OnInit {
             this.positions = [];
           }
           this.rowData = [...this.positions]; // Set rowData for AG Grid
-          // Apply any active filters to the new data
-          this.applyFilters();
+          this.applyFilters(); // Apply any active filters to the new data
         },
         error: (error) => {
 
@@ -546,7 +545,7 @@ export class JobPositionComponent implements OnInit {
     this.columnDefs = [
       {
         headerName: 'Organization',
-        field: 'organizationName',
+        field: 'orgName',
         sortable: true,
         filter: true,
         width: 150

@@ -1,10 +1,9 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpEventType, HttpHeaders } from '@angular/common/http';
 import { environment } from 'src/environments/environment';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { CommonModule, NgIf } from '@angular/common';
-import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup, Validators, FormArray } from '@angular/forms';
 import { catchError, map, of, switchMap, throwError } from 'rxjs';
 import { DomSanitizer } from '@angular/platform-browser';
 import { NgbNavModule } from '@ng-bootstrap/ng-bootstrap';
@@ -49,6 +48,7 @@ interface Employee {
   bankDetail?: any;
   qualification?: {
     qualificationId?: string;
+    qualificationType:string;
     institutionName: string;
     degreeName: string;
     specialization: string;
@@ -94,28 +94,49 @@ interface Organization {
   orgName: string;
 }
 
+interface DocumentType {
+  id: string;
+  typeName: string;
+  deptId: string;
+  isActive: boolean;
+  createdAt: string;
+  createdBy: string;
+  description?: string;
+}
+
+interface EmployeeDocument {
+  documentId: string;
+  documentName: string;
+  documentTypeId: string;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  uploadDate: string;
+  uploadedBy: string;
+  empId: string;
+}
+
 @Component({
   selector: 'app-emp-view-detail',
   templateUrl: './emp-view-detail.component.html',
   styleUrls: ['./emp-view-detail.component.scss'],
   providers: [DatePipe, CurrencyPipe],
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, NgIf, NgbNavModule]
+  imports: [CommonModule, NgIf, NgbNavModule]
 })
 export class EmployeeViewComponent implements OnInit {
-  tabs = [
+tabs = [
     { id: 'grade', label: 'Grade', icon: 'bi bi-award' },
     { id: 'address', label: 'Address', icon: 'bi bi-house-door' },
     { id: 'bank', label: 'Bank', icon: 'bi bi-bank' },
     { id: 'education', label: 'Education', icon: 'bi bi-book' },
-    { id: 'contact', label: 'Contact', icon: 'bi bi-telephone' }
+    { id: 'contact', label: 'Contact', icon: 'bi bi-telephone' },
+    { id: 'document', label: 'Documents', icon: 'bi bi-file-earmark' }
   ];
   activeTab = 'personal';
   employee: Employee | null = null;
   isLoading = true;
   errorMessage = '';
-  showEditModal = false;
-  employeeForm: FormGroup;
   selectedFile: File | null = null;
   profileImageUrl: string | null = null;
   isUploading = false;
@@ -125,18 +146,44 @@ export class EmployeeViewComponent implements OnInit {
   positions: Position[] = [];
   branches: Branch[] = [];
   grades: Grade[] = [];
-  modalActiveTab = 'basic';
   currentUser: User | null = null;
   canEditEmployee = false;
   canViewSensitiveInfo = false;
   currentUserEmpCode = '';
+
+  // Method for tab navigation
+  selectTab(tabId: string): void {
+  this.activeTab = tabId;
+  // ADD THIS: Load documents when documents tab is selected
+  if (tabId === 'document' && this.employee) {
+    this.loadEmployeeDocuments(this.employee.empId);
+  }
+}
 
   // Add these properties to your component class
   formDepartments: Department[] = [];
   filteredPositions: Position[] = [];
   isSaving = false;
   shifts: any[] = [];
+  
+   // Document related properties
+  employeeDocuments: EmployeeDocument[] = [];
+  documentTypes: DocumentType[] = [];
+  showUploadModal = false;
+  uploadDocumentTypeId: string = '';
+  uploadDocumentName: string = '';
+  uploadSelectedFiles: File[] = [];
+  isDragOver = false;
+  isUploadingDocument = false;
+  uploadErrorMessage = '';
+  uploadSuccessMessage = '';
+  isLoadingDocumentTypes = false;
+  isLoadingDocuments = false;
+  documentsErrorMessage = '';
 
+  currentPage = 1;
+pageSize = 3; 
+  
   private apiUrl = `${environment.apiUrl}/api/v1/employees`;
   private deptApiUrl = `${environment.apiUrl}/api/v1/departments`;
   private positionApiUrl = `${environment.apiUrl}/api/v1/job-positions`;
@@ -144,6 +191,7 @@ export class EmployeeViewComponent implements OnInit {
   private gradeApiUrl = `${environment.apiUrl}/api/v1/job-grades`;
   private readonly orgApiUrl = `${environment.apiUrl}/api/v1/organizations`;
   private readonly shiftApiUrl = `${environment.apiUrl}/api/v1/shifts`;
+   private readonly documentApiUrl = `${environment.apiUrl}/api/v1/documents`;
 
   constructor(
     private route: ActivatedRoute,
@@ -151,40 +199,40 @@ export class EmployeeViewComponent implements OnInit {
     private http: HttpClient,
     private datePipe: DatePipe,
     private sanitizer: DomSanitizer,
-    private fb: FormBuilder,
     private authService: AuthService
   ) {
-    this.employeeForm = this.fb.group({
-      firstName: ['', [Validators.required]],
-      middleName: [''],
-      lastName: ['', [Validators.required]],
-      dateOfBirth: ['', Validators.required],
-      gender: ['', Validators.required],
-      maritalStatus: ['Single'],
-      nationality: ['', Validators.required],
-      cidNumber: ['', [Validators.required]],
-      organization: ['', Validators.required],
-      email: ['', [Validators.required, Validators.email]],
-      phonePrimary: ['', [Validators.required]],
-      department: ['', Validators.required],
-      position: ['', Validators.required],
-      employmentType: ['Regular', Validators.required],
-      employmentStatus: ['Active', Validators.required],
-      shift: ['', Validators.required],
-      grade: ['', Validators.required],
-      basicSalary: ['', Validators.required],
-      maxSalary: ['', Validators.required],
-      addressType: ['Permanent'],
-      addressLine1: [''],
-      addressLine2: [''],
-      thromde: [''],
-      dzongkhag: ['']
-    });
   }
+get totalPages(): number {
+  return Math.ceil((this.employeeDocuments?.length || 0) / this.pageSize);
+}
 
+// Get documents for current page
+getPaginatedDocuments(): EmployeeDocument[] {
+  if (!this.employeeDocuments || this.employeeDocuments.length === 0) {
+    return [];
+  }
+  
+  const startIndex = (this.currentPage - 1) * this.pageSize;
+  return this.employeeDocuments.slice(startIndex, startIndex + this.pageSize);
+}
+
+// Navigate to next page
+nextPage(): void {
+  if (this.currentPage < this.totalPages) {
+    this.currentPage++;
+  }
+}
+
+// Navigate to previous page
+previousPage(): void {
+  if (this.currentPage > 1) {
+    this.currentPage--;
+  }
+}
   ngOnInit(): void {
+   
+    this.loadDocumentTypes();
   this.checkPermissions();
-  this.loadPositions();
 
   const empIdFromRoute = this.route.snapshot.paramMap.get('empId');
   const userData: any = localStorage.getItem('currentUser');
@@ -196,8 +244,6 @@ export class EmployeeViewComponent implements OnInit {
     this.handleMissingIdError();
     return;
   }
-
-  this.initializeForm();
 
   this.loadReferenceData()
     .then(() => {
@@ -218,6 +264,619 @@ export class EmployeeViewComponent implements OnInit {
     });
 }
 
+
+loadEmployeeDocuments(empId: string): void {
+  console.log('Loading documents for employee:', empId);
+  console.log('Is admin:', this.authService.isAdmin());
+  console.log('Current employee:', this.employee);
+  this.currentPage = 1;
+
+  if (!empId) {
+    console.error('No employee ID provided');
+    this.employeeDocuments = [];
+    return;
+  }
+
+  this.isLoadingDocuments = true;
+  this.documentsErrorMessage = '';
+
+  // Check if current user is admin - if so, use the employee's ID in the header
+  if (this.authService.isAdmin()) {
+    console.log('Admin user detected, using employee ID in header:', empId);
+    
+    const headers = new HttpHeaders({
+      'X-User-ID': empId  // Use the employee's ID instead of current user's ID
+    });
+
+    console.log('Making request to:', `${environment.apiUrl}/api/v1/documents/my-documents`);
+    console.log('Headers:', headers);
+
+    this.http.get<any[]>(`${environment.apiUrl}/api/v1/documents/my-documents`, { headers })
+      .pipe(
+        catchError(error => {
+          console.error('API Error:', error);
+          console.error('Error status:', error.status);
+          console.error('Error message:', error.message);
+          this.isLoadingDocuments = false;
+          this.documentsErrorMessage = 'Failed to load documents';
+          return of([]);
+        })
+      )
+      .subscribe({
+        next: (documents) => {
+          this.isLoadingDocuments = false;
+          console.log('Documents loaded as admin:', documents);
+          this.employeeDocuments = this.transformDocuments(documents || []);
+          console.log('Transformed documents:', this.employeeDocuments);
+        },
+        error: (error) => {
+          this.isLoadingDocuments = false;
+          this.documentsErrorMessage = 'Failed to load documents';
+          console.error('Subscription Error:', error);
+          this.employeeDocuments = [];
+        }
+      });
+  } else {
+    // Regular user - check if they're viewing their own profile
+    const currentUser = this.authService.currentUserValue;
+    const userId = currentUser?.userId || currentUser?.empId || '';
+    
+    console.log('Current user ID:', userId);
+    console.log('Target employee ID:', empId);
+    
+    if (userId !== empId) {
+      this.isLoadingDocuments = false;
+      this.documentsErrorMessage = 'You can only view your own documents';
+      this.employeeDocuments = [];
+      return;
+    }
+
+    // User is viewing their own profile - use their own ID
+    const headers = new HttpHeaders({
+      'X-User-ID': userId
+    });
+
+    console.log('Making request to:', `${environment.apiUrl}/api/v1/documents/my-documents`);
+    console.log('Headers:', headers);
+
+    this.http.get<any[]>(`${environment.apiUrl}/api/v1/documents/my-documents`, { headers })
+      .pipe(
+        catchError(error => {
+          console.error('API Error:', error);
+          console.error('Error status:', error.status);
+          console.error('Error message:', error.message);
+          this.isLoadingDocuments = false;
+          this.documentsErrorMessage = 'Failed to load documents';
+          return of([]);
+        })
+      )
+      .subscribe({
+        next: (documents) => {
+          this.isLoadingDocuments = false;
+          console.log('Documents loaded for own profile:', documents);
+          this.employeeDocuments = this.transformDocuments(documents || []);
+          console.log('Transformed documents:', this.employeeDocuments);
+        },
+        error: (error) => {
+          this.isLoadingDocuments = false;
+          this.documentsErrorMessage = 'Failed to load documents';
+          console.error('Subscription Error:', error);
+          this.employeeDocuments = [];
+        }
+      });
+  }
+}
+loadEmployeeById(empId: string): void {
+  this.isLoading = true;
+  this.errorMessage = '';
+
+  this.http.get<any>(`${this.apiUrl}/${empId}`).subscribe({
+    next: (response) => {
+      this.isLoading = false;
+      if (!response) {
+        this.errorMessage = 'Employee not found';
+        return;
+      }
+      this.employee = this.transformResponse(response);
+      // ADD THIS LINE: Load documents after employee data is loaded
+      this.loadEmployeeDocuments(empId);
+    },
+    error: (error) => {
+      this.isLoading = false;
+      console.error('Error loading employee:', error);
+      this.errorMessage = error.message || 'Failed to fetch employee details';
+      this.employee = null;
+    }
+  });
+}
+
+private loadEmployeeDataForAdmin(empId: string): void {
+  this.isLoading = true;
+  this.errorMessage = '';
+
+  const headers = new HttpHeaders({
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${this.authService.getToken()}`
+  });
+
+  this.http.get<any>(`${this.apiUrl}/${empId}`, { headers }).subscribe({
+    next: (response) => {
+      this.isLoading = false;
+      if (!response) {
+        this.errorMessage = 'Employee not found';
+        return;
+      }
+      this.employee = this.transformResponse(response);
+      // ADD THIS LINE: Load documents after employee data is loaded
+      this.loadEmployeeDocuments(empId);
+    },
+    error: (error) => {
+      this.isLoading = false;
+      console.error('Full error:', error);
+      if (error instanceof HttpErrorResponse) {
+        console.error('Error status:', error.status);
+        console.error('Error body:', error.error);
+      }
+      this.errorMessage = error.error?.message || error.message || 'Failed to fetch employee details';
+      this.employee = null;
+    }
+  });
+}
+// Transform the API response to match your EmployeeDocument interface
+private transformDocuments(documents: any[]): EmployeeDocument[] {
+  return documents.map(doc => ({
+    documentId: doc.id,
+    documentName: doc.documentName,
+    documentTypeId: doc.documentTypeId,
+    fileName: doc.originalFilename,
+    fileType: doc.mimeType,
+    fileSize: doc.fileSize,
+    uploadDate: doc.uploadDate,
+    uploadedBy: doc.uploadedBy,
+    empId: doc.documentOwnerId
+  }));
+}
+
+  loadDocumentTypes(): void {
+    this.isLoadingDocumentTypes = true;
+    this.http.get<DocumentType[]>(`${environment.apiUrl}/api/v1/document-types`)
+      .subscribe({
+        next: (types) => {
+          this.documentTypes = types || [];
+          this.isLoadingDocumentTypes = false;
+        },
+        error: (error) => {
+          console.error('Error loading document types:', error);
+          this.documentTypes = [];
+          this.isLoadingDocumentTypes = false;
+        }
+      });
+  }
+
+  getDocumentTypeName(typeId: string): string {
+    const type = this.documentTypes.find(t => t.id === typeId);
+    return type ? type.typeName : 'Unknown';
+  }
+
+ openUploadModal(): void {
+    this.showUploadModal = true;
+    this.resetUploadForm();
+  }
+
+  closeUploadModal(): void {
+  this.showUploadModal = false;
+  this.resetUploadForm();
+}
+
+// Add this method if it doesn't exist
+resetUploadForm(): void {
+  this.uploadDocumentTypeId = '';
+  this.uploadDocumentName = '';
+  this.uploadSelectedFiles = [];
+  this.uploadErrorMessage = '';
+  this.uploadSuccessMessage = '';
+  this.isDragOver = false;
+}
+
+
+onUploadFileChange(event: any): void {
+    const files = event.target.files;
+    if (files && files.length > 0) {
+      this.processSelectedFiles(files);
+    }
+  }
+
+ onFileDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragOver = false;
+    
+    const files = event.dataTransfer?.files;
+    if (files && files.length > 0) {
+      this.processSelectedFiles(files);
+    }
+  }
+
+  onDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragOver = true;
+  }
+
+  onDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    this.isDragOver = false;
+  }
+
+processSelectedFiles(files: FileList): void {
+    this.uploadErrorMessage = '';
+    
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      
+      // Validate file type
+      const validTypes = [
+        'application/pdf', 
+        'application/msword', 
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'image/jpeg',
+        'image/jpg',
+        'image/png'
+      ];
+      
+      if (!validTypes.includes(file.type)) {
+        this.uploadErrorMessage = `File type not supported: ${file.name}`;
+        continue;
+      }
+      
+      // Validate file size (10MB max)
+      if (file.size > 10 * 1024 * 1024) {
+        this.uploadErrorMessage = `File too large: ${file.name}. Max size is 10MB.`;
+        continue;
+      }
+      
+      this.uploadSelectedFiles.push(file);
+    }
+  }
+
+  removeSelectedUploadFile(index: number): void {
+    this.uploadSelectedFiles.splice(index, 1);
+  }
+
+  formatFileSize(bytes: number): string {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  }
+
+
+
+submitDocumentUpload(): void {
+  this.uploadErrorMessage = '';
+  this.uploadSuccessMessage = '';
+
+  // Validation code remains the same...
+  if (!this.employee?.empId) {
+    this.uploadErrorMessage = 'Missing employee ID.';
+    return;
+  }
+  
+  if (!this.uploadDocumentTypeId || this.uploadDocumentTypeId.trim() === '') {
+    this.uploadErrorMessage = 'Please select a document type.';
+    return;
+  }
+  
+  if (this.uploadSelectedFiles.length === 0) {
+    this.uploadErrorMessage = 'Please select at least one file.';
+    return;
+  }
+
+  this.isUploadingDocument = true;
+
+  // Get user info
+  const currentUser = this.authService.currentUserValue;
+  const userId = currentUser?.userId || currentUser?.empId || '';
+  const roleHeader = currentUser?.roleName || '';
+
+  // Create headers WITHOUT Content-Type (let browser set it for FormData)
+  const headers = new HttpHeaders()
+    .set('X-User-ID', userId)
+    .set('X-User-Role', roleHeader);
+
+  const uploadNext = (idx: number) => {
+    if (idx >= this.uploadSelectedFiles.length) {
+      this.isUploadingDocument = false;
+      this.uploadSuccessMessage = 'All documents uploaded successfully.';
+      
+      // ADD THIS: Reload documents after all files are uploaded
+      if (this.employee) {
+        this.loadEmployeeDocuments(this.employee.empId);
+      }
+      
+      setTimeout(() => {
+        this.closeUploadModal();
+      }, 1200);
+      return;
+    }
+
+    const file = this.uploadSelectedFiles[idx];
+    
+    // Validate file type
+    if (!this.validateFileType(file)) {
+      this.uploadErrorMessage = `Invalid file type: ${file.name}. Supported formats: PDF, DOC, DOCX, XLS, XLSX, JPG, JPEG, PNG`;
+      this.isUploadingDocument = false;
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('documentTypeId', this.uploadDocumentTypeId);
+    formData.append('documentOwnerId', this.employee.empId);
+    
+    if (this.uploadDocumentName) {
+      formData.append('documentName', this.uploadDocumentName);
+    }
+
+    this.http.post(`${environment.apiUrl}/api/v1/documents/upload`, formData, { 
+      headers: headers,
+      reportProgress: true,
+      observe: 'events'
+    })
+    .subscribe({
+      next: (event: any) => {
+        if (event.type === HttpEventType.UploadProgress) {
+          const percentDone = Math.round(100 * event.loaded / event.total);
+          console.log(`File upload progress: ${percentDone}%`);
+        } else if (event.type === HttpEventType.Response) {
+          console.log('File uploaded successfully:', event.body);
+          uploadNext(idx + 1);
+        }
+      },
+      error: (error: HttpErrorResponse) => {
+        console.error('Upload error details:', {
+          status: error.status,
+          statusText: error.statusText,
+          error: error.error,
+          url: error.url,
+          headers: error.headers
+        });
+        
+        this.isUploadingDocument = false;
+        
+        let errorMessage = 'Failed to upload document. ';
+        
+        if (error.status === 500) {
+          errorMessage += 'Server error occurred. Please check if:';
+          errorMessage += '\n- The employee ID exists in the database';
+          errorMessage += '\n- The document type ID is valid';
+          errorMessage += '\n- File size is within limits';
+          
+          // Log server error details if available
+          if (error.error) {
+            console.error('Server error response:', error.error);
+            if (typeof error.error === 'string') {
+              errorMessage += `\nServer message: ${error.error}`;
+            } else if (error.error.message) {
+              errorMessage += `\nServer message: ${error.error.message}`;
+            }
+          }
+        } else if (error.status === 413) {
+          errorMessage = 'File too large. Maximum file size exceeded.';
+        } else if (error.status === 415) {
+          errorMessage = 'Unsupported file type.';
+        } else if (error.status === 400) {
+          errorMessage = 'Bad request. Please check your input data.';
+          if (error.error) {
+            errorMessage += `\n${JSON.stringify(error.error)}`;
+          }
+        } else if (error.status === 0) {
+          errorMessage = 'Network error: Could not connect to server.';
+        }
+        
+        this.uploadErrorMessage = errorMessage;
+      }
+    });
+  };
+
+  uploadNext(0);
+}
+onDocumentTypeChange(value: string): void {
+  this.uploadDocumentTypeId = value;
+  console.log('Document type changed to:', value);
+}
+logDocumentTypeSelection(): void {
+  console.log('Current uploadDocumentTypeId:', this.uploadDocumentTypeId);
+  console.log('Document types:', this.documentTypes);
+  
+  if (this.uploadDocumentTypeId) {
+    const selectedType = this.documentTypes.find(dt => dt.id === this.uploadDocumentTypeId);
+    console.log('Selected type:', selectedType);
+  }
+}
+// Add this to your component
+private allowedFileExtensions = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'gif', 'txt'];
+
+validateFileType(file: File): boolean {
+  const extension = file.name.split('.').pop()?.toLowerCase() || '';
+  return this.allowedFileExtensions.includes(extension);
+}
+
+viewDocument(document: EmployeeDocument): void {
+  const currentUser = this.authService.currentUserValue;
+  const userId = currentUser?.userId || currentUser?.empId || '';
+  const roleHeader = currentUser?.roleName || '';
+
+  // Create headers with required parameters
+  const headers = new HttpHeaders()
+    .set('X-User-ID', userId)
+    .set('X-User-Role', roleHeader)
+    .set('Accept', '*/*'); // Accept any response type
+
+  this.isLoadingDocuments = true;
+  
+  this.http.get(`${this.documentApiUrl}/view/${document.documentId}`, { 
+    headers: headers,
+    responseType: 'blob',
+    observe: 'response'
+  }).subscribe({
+    next: (response) => {
+      this.isLoadingDocuments = false;
+      
+      // Create a blob from the response
+      const blob = new Blob([response.body as BlobPart], { 
+        type: response.headers.get('Content-Type') || 'application/octet-stream' 
+      });
+      
+      // Create object URL and open in new tab
+      const url = window.URL.createObjectURL(blob);
+      const newWindow = window.open(url, '_blank');
+      
+      // Handle cases where popups might be blocked
+      if (!newWindow || newWindow.closed || typeof newWindow.closed === 'undefined') {
+        // Popup was blocked, offer download instead
+        this.downloadFile(blob, document.fileName || document.documentName || 'document');
+        alert('Popup was blocked. The document has been downloaded instead.');
+      }
+    },
+    error: (error) => {
+      this.isLoadingDocuments = false;
+      console.error('Error viewing document:', error);
+      alert('Failed to view document. Please try again.');
+    }
+  });
+}
+
+downloadDocument(document: EmployeeDocument): void {
+  const currentUser = this.authService.currentUserValue;
+  const userId = currentUser?.userId || currentUser?.empId || '';
+  const roleHeader = currentUser?.roleName || '';
+
+  // Create headers with required parameters
+  const headers = new HttpHeaders()
+    .set('X-User-ID', userId)
+    .set('X-User-Role', roleHeader)
+    .set('Accept', '*/*'); // Accept any response type
+
+  this.isLoadingDocuments = true;
+  
+  this.http.get(`${this.documentApiUrl}/download/${document.documentId}`, { 
+    headers: headers,
+    responseType: 'blob',
+    observe: 'response'
+  }).subscribe({
+    next: (response) => {
+      this.isLoadingDocuments = false;
+      
+      // Create a blob from the response
+      const blob = new Blob([response.body as BlobPart], { 
+        type: response.headers.get('Content-Type') || 'application/octet-stream' 
+      });
+      
+      // Download the file
+      this.downloadFile(blob, document.fileName || document.documentName || 'document');
+    },
+    error: (error) => {
+      this.isLoadingDocuments = false;
+      console.error('Error downloading document:', error);
+      alert('Failed to download document. Please try again.');
+    }
+  });
+}
+
+// Helper method to download files
+private downloadFile(blob: Blob, filename: string): void {
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  
+  // Clean up
+  setTimeout(() => {
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+  }, 100);
+}
+
+ deleteDocument(document: EmployeeDocument): void {
+  const reason = prompt(`Please provide a reason for deleting "${document.documentName || document.fileName}":`);
+  
+  if (!reason) {
+    alert('Deletion cancelled. Reason is required to delete a document.');
+    return;
+  }
+
+  if (confirm(`Are you sure you want to delete "${document.documentName || document.fileName}"? This action cannot be undone.`)) {
+    const currentUser = this.authService.currentUserValue;
+    const userId = currentUser?.userId || currentUser?.empId || '';
+    const roleHeader = currentUser?.roleName || '';
+
+    // Create headers with required parameters
+    const headers = new HttpHeaders()
+      .set('X-User-ID', userId)
+      .set('X-User-Role', roleHeader)
+      .set('Content-Type', 'application/json');
+
+    // Create request body with reason
+    const requestBody = {
+      documentId: document.documentId,
+      reason: reason
+    };
+
+    // Use request method instead of delete to include body
+    this.http.request('DELETE', `${this.documentApiUrl}/delete`, {
+      headers: headers,
+      body: requestBody
+    }).subscribe({
+      next: (response: any) => {
+        // Handle successful deletion (including 200 status)
+        if (response && (response.status === 200 || response.success === true || 
+            response.message?.toLowerCase().includes('success'))) {
+          this.employeeDocuments = this.employeeDocuments.filter(d => d.documentId !== document.documentId);
+          alert('Document deleted successfully');
+          
+          // Reset pagination if needed
+          if (this.employeeDocuments.length <= (this.currentPage - 1) * this.pageSize) {
+            this.previousPage();
+          }
+        } else {
+          // Handle cases where response indicates failure despite 200 status
+          console.error('Unexpected response format:', response);
+          alert('Document deletion completed but with unexpected response format');
+        }
+      },
+      error: (error) => {
+        console.error('Error deleting document:', error);
+        this.handleDeleteError(error);
+      }
+    });
+  }
+}
+private handleDeleteError(error: any): void {
+  console.error('Delete error details:', error);
+  
+  if (error.status === 200) {
+    // This might be a successful response that's being treated as an error
+    // due to incorrect response handling
+    alert('Document deleted successfully (server returned 200)');
+    return;
+  } else if (error.status === 400) {
+    alert('Invalid request. Please check if the document exists and you have proper permissions.');
+  } else if (error.status === 403) {
+    alert('Permission denied: You do not have rights to delete this document');
+  } else if (error.status === 404) {
+    alert('Document not found or already deleted');
+  } else if (error.status === 422) {
+    alert('Validation error: ' + (error.error?.message || 'Invalid input data'));
+  } else if (error.status === 0) {
+    alert('Network error: Could not connect to server.');
+  } else {
+    alert('Failed to delete document. Please try again. Error: ' + (error.error?.message || error.message));
+  }
+}
   private handleMissingIdError(): void {
     this.isLoading = false;
     this.errorMessage = 'Employee ID is missing from URL';
@@ -270,66 +929,6 @@ export class EmployeeViewComponent implements OnInit {
   isViewingOwnProfile(): boolean {
     if (!this.employee) return false;
     return this.currentUserEmpCode === this.employee.empCode;
-  }
-
-  private initializeForm(): void {
-    this.employeeForm = this.fb.group({
-      // Personal Information
-      firstName: ['', [Validators.required, Validators.maxLength(50)]],
-      middleName: [''],
-      lastName: ['', [Validators.required, Validators.maxLength(50)]],
-      dateOfBirth: ['', Validators.required],
-      gender: ['', Validators.required],
-      maritalStatus: ['', Validators.required],
-      nationality: ['Bhutanese', Validators.required],
-      cidNumber: ['', [Validators.required, Validators.pattern(/^[0-9]+$/)]],
-      organization: ['', Validators.required],
-
-      // Employment Information
-      hireDate: ['', Validators.required],
-      employmentStatus: ['', Validators.required],
-      employmentType: ['', Validators.required],
-      department: ['', Validators.required],
-      position: [null, Validators.required],
-      location: ['', Validators.required],
-      grade: ['', Validators.required],
-      basicSalary: ['', Validators.required],
-      maxSalary: ['', Validators.required],
-
-      // Contact Information
-      email: ['', [Validators.required, Validators.email]],
-      phonePrimary: ['', [Validators.required, Validators.pattern(/^[0-9]+$/)]],
-
-      // Bank Details
-      bankName: [''],
-      branchName: [''],
-      accountNumber: [''],
-      accountType: [''],
-
-      // Education
-      institutionName: [''],
-      degreeName: [''],
-      specialization: [''],
-      yearOfCompletion: [0],
-      educations: this.fb.array([]),
-      // Address
-      addressType: ['Permanent'],
-      addressLine1: [''],
-      addressLine2: [''],
-      thromde: [''],
-      dzongkhag: [''],
-      country: ['Bhutan'],
-
-      //shift
-      shift: ['', Validators.required],
-    });
-    this.onNationalityChange();
-
-  }
-
-
-  changeTab(tabId: string): void {
-    this.activeTab = tabId;
   }
 
   private async loadPositions(): Promise<void> {
@@ -401,27 +1000,6 @@ export class EmployeeViewComponent implements OnInit {
   }
 
 
-  loadEmployeeById(empId: string): void {
-    this.isLoading = true;
-    this.errorMessage = '';
-
-    this.http.get<any>(`${this.apiUrl}/${empId}`).subscribe({
-      next: (response) => {
-        this.isLoading = false;
-        if (!response) {
-          this.errorMessage = 'Employee not found';
-          return;
-        }
-        this.employee = this.transformResponse(response);
-      },
-      error: (error) => {
-        this.isLoading = false;
-        console.error('Error loading employee:', error);
-        this.errorMessage = error.message || 'Failed to fetch employee details';
-        this.employee = null;
-      }
-    });
-  }
 
   private transformResponse(response: any): Employee {
     if (!response) {
@@ -441,7 +1019,7 @@ export class EmployeeViewComponent implements OnInit {
 
     const primaryQualification = response.qualifications?.length > 0
       ? response.qualifications[0]
-      : { institutionName: '', degreeName: '', specialization: '', yearOfCompletion: 0 };
+      : { qualificationType:'', institutionName: '', degreeName: '', specialization: '', yearOfCompletion: 0 };
 
     const additionalEducations = response.qualifications?.length > 1
       ? response.qualifications.slice(1)
@@ -548,540 +1126,14 @@ export class EmployeeViewComponent implements OnInit {
     return employee;
   }
 
-  private loadEmployeeDataForAdmin(empId: string): void {
-    this.isLoading = true;
-    this.errorMessage = '';
-
-    const headers = new HttpHeaders({
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${this.authService.getToken()}`
-    });
-
-    this.http.get<any>(`${this.apiUrl}/${empId}`, { headers }).subscribe({
-      next: (response) => {
-        this.isLoading = false;
-        if (!response) {
-          this.errorMessage = 'Employee not found';
-          return;
-        }
-        this.employee = this.transformResponse(response);
-      },
-      error: (error) => {
-        this.isLoading = false;
-        console.error('Full error:', error);
-        if (error instanceof HttpErrorResponse) {
-          console.error('Error status:', error.status);
-          console.error('Error body:', error.error);
-        }
-        this.errorMessage = error.error?.message || error.message || 'Failed to fetch employee details';
-        this.employee = null;
-      }
-    });
-  }
+  
 
   private async loadGradeDetails(gradeId: string): Promise<Grade | null> {
     if (!gradeId) return null;
     return this.grades.find(g => g.gradeId === gradeId) || null;
   }
 
-  selectModalTab(tab: string): void {
-    this.modalActiveTab = tab;
-  }
-
-  isModalTabActive(tab: string): boolean {
-    return this.modalActiveTab === tab;
-  }
-
-  async openEditModal(): Promise<void> {
-    if (!this.employee) return;
-
-    try {
-      // Initialize the form first
-      this.initializeForm();
-
-      // Load all necessary data in parallel
-      await Promise.all([
-        this.loadGrades(),
-        this.loadBranches(),
-        this.loadDepartments(this.employee.branchId || ''),
-        this.loadShifts() // Make sure shifts are loaded
-      ]);
-
-      // Now that all data is loaded, set form values
-      this.setFormValues(this.employee);
-
-      // Show the modal
-      this.showEditModal = true;
-      this.modalActiveTab = 'basic';
-
-    } catch (error) {
-      console.error('Error opening edit modal:', error);
-      this.errorMessage = 'Failed to initialize edit form';
-    }
-  }
-
-  closeEditModal(): void {
-    this.showEditModal = false;
-    this.errorMessage = '';
-    this.selectedFile = null;
-    const fileInput = document.getElementById('profileUpload') as HTMLInputElement;
-  if (fileInput) {
-    fileInput.value = '';
-  }
-  }
-
-  private async loadGrades(): Promise<void> {
-    try {
-      const response = await this.http.get<Grade[]>(this.gradeApiUrl).toPromise();
-      this.grades = response || [];
-    } catch (error) {
-      console.error('Error loading grades:', error);
-      this.grades = [];
-    }
-  }
-
-  private loadBranches(): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.http.get<Branch[]>(this.branchApiUrl)
-        .pipe(
-          catchError(error => {
-            console.error('Error loading branches:', error);
-            reject(error);
-            return of([]);
-          })
-        )
-        .subscribe({
-          next: (branches) => {
-            this.branches = branches || [];
-            resolve();
-          },
-          error: (error) => {
-            reject(error);
-          }
-        });
-    });
-  }
-
-  private loadDepartments(branchId: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      let url = this.deptApiUrl;
-      if (branchId) {
-        url = `${this.deptApiUrl}/branch/${branchId}`;
-      }
-
-      this.http.get<{ data: Department[] }>(url)
-        .pipe(
-          catchError(error => {
-            console.error('Error loading departments:', error);
-            reject(error);
-            return of({ data: [] });
-          })
-        )
-        .subscribe({
-          next: (response) => {
-            this.formDepartments = response?.data || [];
-            resolve();
-          },
-          error: (error) => {
-            reject(error);
-          }
-        });
-    });
-  }
-
-  onBranchChangeInForm(): void {
-    const selectedBranchName = this.employeeForm.get('location')?.value;
-    const selectedBranch = this.branches.find(b => b.branchName === selectedBranchName);
-
-    if (selectedBranch) {
-      this.loadDepartments(selectedBranch.branchId).then(() => {
-        this.employeeForm.get('department')?.setValue('');
-      });
-    }
-  }
-
-  onDepartmentChange(): void {
-    const departmentControl = this.employeeForm.get('department');
-    const positionControl = this.employeeForm.get('position');
-
-    if (!departmentControl || !positionControl) {
-      return;
-    }
-
-    const selectedDepartmentId = departmentControl.value;
-
-    if (!selectedDepartmentId) {
-      // If no department selected, show all positions
-      this.filteredPositions = [...this.positions];
-      positionControl.setValue('');
-      positionControl.disable();
-      return;
-    }
-
-    // Filter positions based on selected department
-    // Note: Adjust this logic if your positions have a different relationship structure
-    this.filteredPositions = this.positions.filter(position =>
-      position.deptId === selectedDepartmentId || // if positions have departmentId
-      !position.deptId // include positions without department assignment
-    );
-
-    // Enable position selection and reset value
-    positionControl.enable();
-    positionControl.setValue('');
-
-    // If there's only one position, select it automatically
-    if (this.filteredPositions.length === 1) {
-      positionControl.setValue(this.filteredPositions[0].positionId);
-    }
-  }
-
-  // Nationality change handler
-  onNationalityChange(): void {
-    const isBhutanese = this.employeeForm.get('nationality')?.value === 'Bhutanese';
-
-    const addressLine1 = this.employeeForm.get('addressLine1');
-    const addressLine2 = this.employeeForm.get('addressLine2');
-    const thromde = this.employeeForm.get('thromde');
-    const dzongkhag = this.employeeForm.get('dzongkhag');
-
-    if (isBhutanese) {
-      if (addressLine2?.value) {
-        this.employeeForm.patchValue({ addressLine2: '' });
-      }
-
-      addressLine1?.clearValidators();
-      addressLine2?.clearValidators();
-      thromde?.clearValidators();
-      dzongkhag?.clearValidators();
-    } else {
-      if (thromde?.value || dzongkhag?.value) {
-        this.employeeForm.patchValue({
-          thromde: '',
-          dzongkhag: ''
-        });
-      }
-
-      addressLine1?.clearValidators();
-      addressLine2?.clearValidators();
-      thromde?.clearValidators();
-      dzongkhag?.clearValidators();
-    }
-
-    addressLine1?.updateValueAndValidity();
-    addressLine2?.updateValueAndValidity();
-    thromde?.updateValueAndValidity();
-    dzongkhag?.updateValueAndValidity();
-  }
-
-  onGradeChange(event: Event): void {
-    const gradeId = (event.target as HTMLSelectElement).value;
-    const selectedGrade = this.grades.find(g => g.gradeId === gradeId);
-
-    if (selectedGrade) {
-      this.employeeForm.patchValue({
-        basicSalary: selectedGrade.minSalary,
-        maxSalary: selectedGrade.maxSalary
-      });
-    }
-  }
-
-  private setFormValues(employee: Employee | null): void {
-    if (!employee) return;
-
-    const primaryContact = employee.contact || {
-      email: '',
-      phonePrimary: '',
-      isEmergencyContact: false
-    };
-
-    const primaryBank = employee.bankDetail || {
-      bankName: '',
-      branchName: '',
-      accountNumber: '',
-      accountType: ''
-    };
-
-    const primaryQualification = employee.qualification || {
-      institutionName: '',
-      degreeName: '',
-      specialization: '',
-      yearOfCompletion: 0
-    };
-
-    const currentAddress = employee.address || {
-      addressType: 'Permanent',
-      addressLine1: '',
-      addressLine2: '',
-      thromde: '',
-      dzongkhag: '',
-      country: 'Bhutan',
-      isCurrent: false
-    };
-
-    // Find the branch name from branchId
-    const branchName = employee.branchId
-      ? this.branches.find(b => b.branchId === employee.branchId)?.branchName
-      : '';
-
-    // Find the department from deptId
-    const departmentId = employee.deptId || '';
-
-    // Find the position from positionId
-    const positionId = employee.positionId || '';
-
-    // Find the grade from gradeId
-    const gradeId = employee.gradeId || '';
-
-    // Patch main form values
-    this.employeeForm.patchValue({
-      firstName: employee.firstName,
-      middleName: employee.middleName || '',
-      lastName: employee.lastName,
-      dateOfBirth: this.formatDateForInput(employee.dateOfBirth),
-      gender: employee.gender,
-      maritalStatus: employee.maritalStatus || 'Single',
-      nationality: employee.nationality || 'Bhutanese',
-      cidNumber: employee.cidNumber,
-      organization: employee.orgId || this.selectedOrgId,
-      hireDate: this.formatDateForInput(employee.hireDate),
-      employmentStatus: employee.employmentStatus,
-      employmentType: employee.employmentType || '',
-      email: primaryContact.email,
-      department: departmentId,
-      position: positionId,
-      location: branchName,
-      phonePrimary: primaryContact.phonePrimary,
-      shift: employee.shiftId || '',
-      grade: gradeId,
-      basicSalary: employee.basicSalary || '',
-      maxSalary: employee.maxSalary || '',
-      bankName: primaryBank.bankName,
-      branchName: primaryBank.branchName,
-      accountNumber: primaryBank.accountNumber,
-      accountType: primaryBank.accountType,
-      institutionName: primaryQualification.institutionName,
-      degreeName: primaryQualification.degreeName,
-      specialization: primaryQualification.specialization,
-      yearOfCompletion: primaryQualification.yearOfCompletion || 0,
-      addressType: currentAddress.addressType,
-      addressLine1: currentAddress.addressLine1,
-      addressLine2: currentAddress.addressLine2,
-      thromde: currentAddress.thromde,
-      dzongkhag: currentAddress.dzongkhag
-    });
-
-    // Enable/disable fields based on selections
-    if (branchName) {
-      this.employeeForm.get('department')?.enable();
-    }
-    if (departmentId) {
-      this.employeeForm.get('position')?.enable();
-    }
-
-    // Handle nationality specific fields
-    this.onNationalityChange();
-  }
-
-  private formatDateForInput(dateString: string): string {
-    if (!dateString) return '';
-    const date = new Date(dateString);
-    return date.toISOString().split('T')[0];
-  }
-
-  saveEmployee(): void {
-    if (!this.canEditEmployee) {
-      this.errorMessage = 'You do not have permission to edit this employee';
-      return;
-    }
-
-    if (this.employeeForm.invalid || !this.employee) {
-      this.errorMessage = 'Please fill all required fields correctly.';
-      this.employeeForm.markAllAsTouched();
-      return;
-    }
-
-    this.isSaving = true;
-    this.errorMessage = '';
-
-    const formValue = this.employeeForm.getRawValue();
-    const empId = this.employee.empId;
-
-    try {
-      // Validate branch/location
-      const branchId = this.getBranchId(formValue.location);
-      if (!branchId) {
-        throw new Error('Invalid location selected');
-      }
-
-      // Validate shift
-      const shiftId = formValue.shift;
-      const selectedShift = this.shifts.find(s => s.shiftId === shiftId);
-      if (!selectedShift) {
-        this.errorMessage = 'Invalid shift selected';
-        this.isSaving = false;
-        return;
-      }
-
-      // Get existing IDs
-      const existingContactId = this.employee.contact?.contactId;
-      const existingAddressId = this.employee.address?.addressId;
-      const existingBankDetailId = this.employee.bankDetail?.bankDetailId;
-
-      // Prepare payload
-      const payload = {
-        employee: {
-          empId: empId,
-          empCode: this.employee.empCode, // Add empCode
-          firstName: formValue.firstName,
-          middleName: formValue.middleName || null,
-          lastName: formValue.lastName,
-          positionId: formValue.position,
-          deptId: formValue.department,
-          dateOfBirth: this.formatDateForAPI(formValue.dateOfBirth),
-          gender: formValue.gender,
-          maritalStatus: formValue.maritalStatus,
-          nationality: formValue.nationality,
-          cidNumber: formValue.cidNumber,
-          hireDate: this.formatDateForAPI(formValue.hireDate),
-          employmentStatus: formValue.employmentStatus,
-          employmentType: formValue.employmentType,
-          branchId: branchId,
-          orgId: formValue.organization,
-          shiftId: formValue.shift,
-          gradeId: formValue.grade,
-          basicSalary: formValue.basicSalary,
-          maxSalary: formValue.maxSalary
-        },
-        contacts: [{
-          contactId: existingContactId || undefined,
-          contactType: 'Primary', // Add required field
-          contactName: `${formValue.firstName} ${formValue.lastName}`, // Add required field
-          email: formValue.email,
-          phonePrimary: formValue.phonePrimary,
-          isEmergencyContact: false,
-          relationship: 'Self',
-          priorityLevel: 1
-        }],
-        addresses: [{
-          addressId: existingAddressId || undefined,
-          addressType: formValue.addressType || 'Permanent',
-          addressLine1: formValue.addressLine1,
-          addressLine2: formValue.addressLine2,
-          thromde: formValue.thromde,
-          dzongkhag: formValue.dzongkhag,
-          country: formValue.nationality === 'Bhutanese' ? 'Bhutan' : 'Non-Bhutanese',
-          isCurrent: true
-        }],
-        bankDetails: [{
-          bankDetailId: existingBankDetailId || undefined,
-          bankName: formValue.bankName,
-          branchName: formValue.branchName,
-          accountNumber: formValue.accountNumber,
-          accountType: formValue.accountType
-        }],
-        updateOperation: true
-      };
-
-      // Add headers with auth token
-      const headers = new HttpHeaders({
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${this.authService.getToken()}`
-      });
-
-      this.http.put(`${this.apiUrl}/${empId}`, payload, { headers }).subscribe({
-        next: (response) => {
-          this.isSaving = false;
-          this.closeEditModal();
-          this.loadEmployeeById(empId);
-        },
-        error: (error: HttpErrorResponse) => {
-          this.isSaving = false;
-          console.error('Update error:', {
-            status: error.status,
-            error: error.error,
-            url: error.url
-          });
-
-          if (error.error) {
-            if (typeof error.error === 'string') {
-              this.errorMessage = error.error;
-            } else if (error.error.message) {
-              this.errorMessage = error.error.message;
-            } else if (error.error.errors) {
-              this.errorMessage = Object.values(error.error.errors).join('\n');
-            }
-          } else {
-            this.errorMessage = `Update failed: ${error.status} ${error.statusText}`;
-          }
-        }
-      });
-    } catch (error) {
-      this.isSaving = false;
-      this.errorMessage = error instanceof Error ? error.message : 'An unexpected error occurred';
-      console.error('Error in saveEmployee:', error);
-    }
-  }
-
-  // In your formatDateForAPI method
-  private formatDateForAPI(date: Date | string): string {
-    try {
-      const d = date ? new Date(date) : new Date();
-      if (isNaN(d.getTime())) throw new Error('Invalid date');
-      return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`;
-    } catch (e) {
-      console.error('Date formatting error:', e);
-      return ''; // or handle differently
-    }
-  }
-
-  private getBranchId(locationName: string): string {
-    if (!locationName) {
-      console.error('Location name is empty');
-      return '';
-    }
-
-    const branch = this.branches.find(b =>
-      b.branchName.trim().toLowerCase() === locationName.trim().toLowerCase()
-    );
-
-    if (!branch) {
-      console.error('Branch not found for location:', locationName);
-      throw new Error(`Branch not found for location: ${locationName}`);
-    }
-
-    return branch.branchId;
-  }
-
-  private extractErrorMessage(error: any): string {
-    if (!error) return 'An unknown error occurred';
-
-    if (error instanceof HttpErrorResponse) {
-      if (error.status === 0) {
-        return 'Network error: Could not connect to server';
-      }
-      if (error.status === 404) {
-        return 'The requested resource was not found';
-      }
-
-      try {
-        const serverError = error.error;
-        if (serverError?.message) {
-          return serverError.message;
-        }
-        if (typeof serverError === 'string') {
-          return serverError;
-        }
-      } catch (e) {
-        console.error('Error parsing error response:', e);
-      }
-
-      return `Server error: ${error.status} ${error.statusText}`;
-    }
-
-    return error.message || 'An unknown error occurred';
-  }
-
-onFileSelected(event: any): void {
+  onFileSelected(event: any): void {
   const file = event.target.files[0];
   if (file) {
     // Validate file type
@@ -1129,29 +1181,27 @@ uploadPhoto(): void {
   this.errorMessage = '';
 
   const formData = new FormData();
-  // Use the exact field name expected by the backend
   formData.append('file', this.selectedFile);
   formData.append('empId', this.employee.empId);
 
   const headers = new HttpHeaders({
     'Authorization': `Bearer ${this.authService.getToken()}`
-    // Don't set Content-Type for FormData - let browser set it automatically
   });
 
-  // Add observe: 'response' to get full response and handle 200 status
   this.http.post(`${this.apiUrl}/${this.employee.empId}/upload-profile-image`, 
     formData, 
     { 
       headers,
-      observe: 'response' // This will give us the full response
+      observe: 'response'
     }
   ).subscribe({
     next: (response: any) => {
       this.isUploading = false;
       
-      // Check if response is successful (status 200-299)
+      // Check if the operation was successful regardless of status code
+      // Some APIs return 201 for created, 200 for updated, etc.
       if (response.status >= 200 && response.status < 300) {
-        // Show success popup
+        // Show success message
         alert('Profile image uploaded successfully!');
         
         // Refresh the profile image with cache busting
@@ -1166,15 +1216,49 @@ uploadPhoto(): void {
           fileInput.value = '';
         }
       } else {
-        // Handle non-success status codes
-        this.errorMessage = 'Upload failed with status: ' + response.status;
+        // Handle non-success status codes but check if the operation was actually successful
+        // Some APIs might return a success message with a different status code
+        const responseBody = response.body;
+        if (responseBody && (responseBody.success === true || responseBody.message?.toLowerCase().includes('success'))) {
+          // Operation was successful despite non-200 status
+          alert('Profile image uploaded successfully!');
+          
+          if (this.employee) {
+            this.profileImageUrl = `${this.apiUrl}/${this.employee.empId}/viewProfileImage?t=${Date.now()}`;
+          }
+          this.selectedFile = null;
+          
+          const fileInput = document.getElementById('profileUpload') as HTMLInputElement;
+          if (fileInput) {
+            fileInput.value = '';
+          }
+        } else {
+          this.errorMessage = 'Upload completed but server returned unexpected status: ' + response.status;
+        }
       }
     },
     error: (error: HttpErrorResponse) => {
       this.isUploading = false;
       console.error('Upload error details:', error);
       
-      // More specific error handling
+      // Check if this is actually a success case with an error in the response format
+      if (error.status === 200 || error.status === 201) {
+        // Sometimes servers return 200/201 but with error content-type
+        alert('Profile image uploaded successfully!');
+        
+        if (this.employee) {
+          this.profileImageUrl = `${this.apiUrl}/${this.employee.empId}/viewProfileImage?t=${Date.now()}`;
+        }
+        this.selectedFile = null;
+        
+        const fileInput = document.getElementById('profileUpload') as HTMLInputElement;
+        if (fileInput) {
+          fileInput.value = '';
+        }
+        return;
+      }
+      
+      // More specific error handling for actual errors
       if (error.status === 400) {
         this.errorMessage = error.error?.message || 'Invalid file format or size';
       } else if (error.status === 413) {
@@ -1362,6 +1446,13 @@ private loadProfileImage(empId: string): void {
 
     // Save the PDF
     doc.save(`Employee_${this.employee.empCode}_Details.pdf`);
+  }
+
+  editEmployee(): void {
+    if (!this.employee?.empId) {
+      return;
+    }
+    this.router.navigate(['/add-emp', this.employee.empId]);
   }
 
 }

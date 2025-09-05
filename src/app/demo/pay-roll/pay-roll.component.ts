@@ -11,7 +11,12 @@ import { FilterService, FilterState } from 'src/app/services/payrollfilterservic
 // const XLSX = require('xlsx');
 import * as XLSX from "xlsx-js-style";
 import { toWords } from "number-to-words";
+import { AgGridAngular, AgGridModule } from 'ag-grid-angular';
+import type { ColDef, GridApi, GridReadyEvent } from 'ag-grid-community';
+import { ModuleRegistry, AllCommunityModule } from 'ag-grid-community';
 
+// Register AG Grid modules
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 interface Branch {
   branchId: string;
@@ -130,7 +135,8 @@ interface Employee {
     FormsModule, 
     RouterLink, 
     RouterModule, 
-    HttpClientModule
+    HttpClientModule,
+    AgGridModule
   ],
   templateUrl: './pay-roll.component.html',
   styleUrls: ['./pay-roll.component.scss']
@@ -186,9 +192,77 @@ export class PayRollComponent implements OnInit {
   @ViewChild('monthSelect') monthSelect!: ElementRef;
   @ViewChild('yearSelect') yearSelect!: ElementRef;
   @ViewChild('searchInput') searchInput!: ElementRef;
+  @ViewChild(AgGridAngular) agGrid!: AgGridAngular;
 
   // Track active tab
   activeTab: string = 'master';
+
+  // AG Grid
+  private gridApi!: GridApi;
+  rowData: any[] = [];
+  columnDefs: ColDef[] = [
+    { headerName: 'Employee ID', field: 'empCode', minWidth: 130, sortable: true, filter: true },
+    { headerName: 'Employee', field: 'employeeName', flex: 1, minWidth: 180, sortable: true, filter: true,
+      valueGetter: (p) => `${p.data.firstName || ''} ${p.data.middleName || ''} ${p.data.lastName || ''}`.replace(/\s+/g, ' ').trim() },
+    { headerName: 'Basic Pay', field: 'basic', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'Actual Pay', field: 'actualPay', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'Allowance', field: 'allowance', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'Total Income', field: 'grossSalary', minWidth: 130, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'P.Fund', field: 'gpf', minWidth: 110, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'GIS', field: 'gis', minWidth: 100, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'Income for Taxation', field: 'incomeForTax', minWidth: 160, sortable: true, filter: 'agNumberColumnFilter',
+      valueGetter: (p) => this.calculateTaxableIncome(p.data), valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'Net Income', field: 'netIncome', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueGetter: (p) => this.calculateNetIncome(p.data), valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'Salary Tax', field: 'tds', minWidth: 110, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'Health Tax', field: 'healthTax', minWidth: 110, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'Office Advance', field: 'officeAdvance', minWidth: 140, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(this.getOfficeAdvance(p.data)) },
+    { headerName: 'Bank Loan', field: 'loan', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(this.getBankLoan(p.data)) },
+    { headerName: 'Recovery', field: 'recovery', minWidth: 110, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(this.getRecovery(p.data)) },
+    { headerName: 'Net Pay', field: 'netSalary', minWidth: 120, sortable: true, filter: 'agNumberColumnFilter',
+      valueFormatter: (p) => this.formatCurrency(p.value) },
+    { headerName: 'Status', field: 'paymentStatus', width: 120, sortable: true, filter: true,
+      cellRenderer: (params: any) => {
+        const status = params.value || '';
+        const processed = status === 'PROCESSED';
+        const cls = processed ? 'processed' : 'pending';
+        return `<span class="status-badge ${cls}">${status}</span>`;
+      }
+    },
+    { headerName: 'Action', field: 'actions', width: 190, pinned: 'right', sortable: false, filter: false,
+      cellRenderer: (params: any) => `
+        <div class="action-cell">
+          <button class="view-btn view-tds-btn" data-action="view-tds" data-emp-id="${params.data.empId}">
+            View TDS
+          </button>
+          <button class="view-btn view-salary-btn" data-action="view-payslip" data-emp-id="${params.data.empId}">
+            View Payslip
+          </button>
+        </div>
+      `
+    }
+  ];
+  defaultColDef: ColDef = { resizable: true, sortable: true, filter: true };
+  gridOptions = {
+    pagination: true,
+    paginationPageSize: 10,
+    domLayout: 'autoHeight',
+    suppressRowClickSelection: true,
+    rowSelection: 'single',
+    animateRows: true,
+    onCellClicked: (event: any) => this.onCellClicked(event)
+  } as const;
 
   constructor(
     private http: HttpClient,
@@ -581,6 +655,9 @@ onBranchChange(branchId: string): void {
     this.searchTerm = searchTerm;
     this.applyFilters();
     this.updateFilterService();
+    if (this.gridApi) {
+      this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+    }
   }
 
   // Helper method to update the filter service
@@ -755,6 +832,7 @@ private applyFilters(): void {
   }
   
   this.filteredPayrolls = filtered;
+  this.syncRowData();
   
   // Always update filter service when filters change
   this.updateFilterService();
@@ -2331,4 +2409,37 @@ private async createLoanRepaySheet(
     throw error;
   }
 }
+
+  // AG Grid hooks and helpers
+  onGridReady(params: GridReadyEvent): void {
+    this.gridApi = params.api;
+    this.gridApi.setGridOption('paginationPageSize', 10);
+    this.gridApi.setGridOption('quickFilterText', this.searchTerm);
+  }
+
+  private syncRowData(): void {
+    this.rowData = this.filteredPayrolls;
+    if (this.gridApi) {
+      this.gridApi.refreshCells({ force: true });
+    }
+  }
+
+  private formatCurrency(value: any): string {
+    const num = Number(value || 0);
+    return num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  onCellClicked(event: any): void {
+    const target = event.event?.target as HTMLElement;
+    const clicked = target?.closest('[data-action]') as HTMLElement | null;
+    if (!clicked) return;
+    const action = clicked.getAttribute('data-action');
+    const empId = clicked.getAttribute('data-emp-id') || '';
+    if (!empId) return;
+    if (action === 'view-tds') {
+      this.router.navigate(['view/tds', empId], { queryParams: { year: this.selectedYear, month: this.selectedMonth } });
+    } else if (action === 'view-payslip') {
+      this.router.navigate(['view/pay-slip', empId], { queryParams: { year: this.selectedYear, month: this.selectedMonth } });
+    }
+  }
 }

@@ -16,7 +16,7 @@
     <h1 class="profile-title">
       Employee Profile
       <div class="button-group">
-        <button *ngIf="canEditEmployee" class="export-btn" (click)="openEditModal()">
+        <button *ngIf="canEditEmployee" class="export-btn" (click)="editEmployee()">
           <i class="fa fa-edit"></i> Edit
         </button>
         <button class="export-btn" (click)="exportToPDF()">
@@ -28,30 +28,29 @@
     <div class="tab-navigation">
       <ul class="tab-list">
         <li class="tab-item">
-          <button class="tab-link" [class.active]="activeTab === 'personal'" (click)="changeTab('personal')">
+          <button class="tab-link" [class.active]="activeTab === 'personal'" (click)="selectTab('personal')">
             <i class="fa-solid fa-user tab-icon"></i> Personal
           </button>
         </li>
         <li class="tab-item">
-          <button class="tab-link" [class.active]="activeTab === 'employment'" (click)="changeTab('employment')">
-            <i class="fa-solid fa-briefcase tab-icon"></i> Employment
+          <button class="tab-link" [class.active]="activeTab === 'employment'" (click)="selectTab('employment')">
+            <i class="fa-solid fa-briefcase tab-icon"></i> Employment & Contact
           </button>
         </li>
         <li class="tab-item">
-          <button class="tab-link" [class.active]="activeTab === 'contact'" (click)="changeTab('contact')">
-            <i class="fa-solid fa-phone tab-icon"></i> Contact
+          <button class="tab-link" [class.active]="activeTab === 'address'" (click)="selectTab('address')">
+            <i class="fa-solid fa-phone tab-icon"></i> Address & Bank
           </button>
         </li>
         <li class="tab-item">
-          <button class="tab-link" [class.active]="activeTab === 'bank'" (click)="changeTab('bank')">
-            <i class="fa-solid fa-university tab-icon"></i> Bank
-          </button>
-        </li>
-        <li class="tab-item">
-          <button class="tab-link" [class.active]="activeTab === 'education'" (click)="changeTab('education')">
+          <button class="tab-link" [class.active]="activeTab === 'education'" (click)="selectTab('education')">
             <i class="fa-solid fa-graduation-cap tab-icon"></i> Education
           </button>
         </li>
+          <li class="tab-item">
+          <button class="tab-link" [class.active]="activeTab === 'documents'" (click)="selectTab('documents')">
+            <i class="fa-solid fa-file tab-icon"></i> Documents
+          </button>
       </ul>
     </div>
 
@@ -100,7 +99,7 @@
 
         <!-- Employee Name Section -->
         <div class="employee-name-section" *ngIf="employee">
-          <h2 class="employee-name">{{ employee?.firstName || 'N/A' }} {{ employee?.lastName || 'N/A' }}</h2>
+          <h2 class="employee-name">{{ employee?.firstName || 'N/A' }} {{employee?.middleName}} {{ employee?.lastName || 'N/A' }}</h2>
           <p class="employee-position">{{ employee?.positionName || 'N/A' }}</p>
         </div>
 
@@ -167,7 +166,7 @@
               <div class="detail-grid">
                 <div class="detail-item">
                   <label>Full Name</label>
-                  <p>{{ (employee?.firstName || 'Not Specified') + ' ' + (employee?.lastName || 'Not Specified') }}</p>
+                  <p>{{ (employee?.firstName || 'Not Specified') + ' ' +(employee?.middleName || '') + ' ' + (employee?.lastName || 'Not Specified') }}</p>
                 </div>
                 <div class="detail-item">
                   <label>Date of Birth</label>
@@ -207,6 +206,9 @@
                 <span class="content-badge badge-purple">
                   <i class="fa fa-medal"></i> {{ employee?.gradeName || 'Not Specified' }}
                 </span>
+                <span class="content-badge badge-blue">
+                  <i class="fa fa-at"></i> {{ employee.contact?.email || 'Not Specified' }}
+                </span>
               </div>
 
             </div>
@@ -230,9 +232,7 @@
                   <label>Location</label>
                   <p>{{ employee?.location || 'Not Specified' }}</p>
                 </div>
-              </div>
-            </div>
-            <div class="detail-item">
+                   <div class="detail-item">
               <label>Shift</label>
               <p *ngIf="employee?.shiftName">
                 {{ employee.shiftName }}
@@ -242,50 +242,15 @@
               </p>
               <p *ngIf="!employee?.shiftName">Not Specified</p>
             </div>
-            <div class="content-section">
-              <h3 class="section-title">Grade & Salary</h3>
-              <div *ngIf="employee?.gradeId || true; else noGrade" class="detail-grid">
-                <div class="detail-item">
+            <div class="detail-item">
                   <label>Grade</label>
                   <p>
                     {{ employee?.gradeName || 'Not Specified' }}
                     <span *ngIf="employee.gradeCode" class="grade-code">({{ employee?.gradeCode }})</span>
                   </p>
                 </div>
-                <div class="detail-item">
-                  <label>Basic Salary</label>
-                  <p>{{ employee.basicSalary ? (employee.basicSalary | currency:'Nu.':'symbol':'1.2-2') : 'Not
-                    Specified' }}</p>
-                </div>
-                <div class="detail-item">
-                  <label>Max Salary</label>
-                  <p>{{ employee.maxSalary ? (employee.maxSalary | currency:'Nu.':'symbol':'1.2-2') : 'Not Specified' }}
-                  </p>
-                </div>
               </div>
-              <ng-template #noGrade>
-                <div class="empty-state">
-                  <i class="fa fa-info-circle"></i>
-                  <p>No grade information available</p>
-                </div>
-              </ng-template>
             </div>
-          </div>
-
-          <!-- Contact Tab -->
-          <div *ngIf="activeTab === 'contact'" class="tab-panel">
-            <div class="content-header">
-              <div class="content-badges">
-                <span class="content-badge badge-blue">
-                  <i class="fa fa-location-dot"></i> {{ employee.address?.addressLine1 || 'Not Specified' }}
-                </span>
-                <span class="content-badge badge-purple">
-                  <i class="fa fa-phone"></i> {{ employee.contact?.phonePrimary || 'Not Specified' }}
-                </span>
-              </div>
-
-            </div>
-
             <div class="content-section">
               <h3 class="section-title">Contact Information</h3>
               <div class="table-responsive">
@@ -295,7 +260,7 @@
                       <th>Email</th>
                       <th>Primary Phone</th>
                       <th>Secondary Phone</th>
-                      <th>Emergency Contact</th>
+                      <!-- <th>Emergency Contact</th> -->
                     </tr>
                   </thead>
                   <tbody>
@@ -303,18 +268,37 @@
                       <td>{{ employee.contact?.email || 'Not Specified' }}</td>
                       <td>{{ employee.contact?.phonePrimary || 'Not Specified' }}</td>
                       <td>{{ employee.contact?.phoneSecondary || 'Not Specified' }}</td>
-                      <td>
+                      <!-- <td>
                         <span class="badge"
                           [ngClass]="employee.contact?.isEmergencyContact ? 'badge-success' : 'badge-success'">
                           {{ employee.contact?.isEmergencyContact ? 'Yes' : 'Yes' }}
                         </span>
-                      </td>
+                      </td> -->
                     </tr>
                   </tbody>
                 </table>
               </div>
             </div>
+          </div>
 
+          <!-- Address Tab -->
+          <div *ngIf="activeTab === 'address'" class="tab-panel">
+            <div class="content-header">
+              <div class="content-badges">
+                <span class="content-badge badge-blue">
+                  <i class="fa fa-location-dot"></i> {{ employee.address?.addressLine1 || 'Not Specified' }}
+                </span>
+                <span class="content-badge badge-purple">
+                  <i class="fa fa-phone"></i> {{ employee.contact?.phonePrimary || 'Not Specified' }}
+                </span>
+                <span class="content-badge badge-blue">
+                  <i class="fa fa-building-columns"></i> {{ employee.bankDetail?.bankName || 'Not Specified' }}
+                </span>
+                <span class="content-badge badge-purple">
+                  <i class="fa fa-user-gear"></i> {{ employee.bankDetail?.accountNumber || 'Not Specified' }}
+                </span>
+              </div>
+            </div>
             <div class="content-section">
               <h3 class="section-title">Address Information</h3>
               <div class="table-responsive">
@@ -324,9 +308,8 @@
                       <th>Address Type</th>
                       <th>Address Line 1</th>
                       <th>Address Line 2</th>
-                      <th>Thromde/Dzongkhag</th>
-                      <th>Country</th>
-                      <th>Current</th>
+                      <th>Dzongkhag</th>
+                      <!-- <th>Current</th> -->
                     </tr>
                   </thead>
                   <tbody>
@@ -334,41 +317,26 @@
                       <td>{{ employee.address?.addressType || 'Not Specified' }}</td>
                       <td>{{ employee.address?.addressLine1 || 'Not Specified' }}</td>
                       <td>{{ employee.address?.addressLine2 || 'Not Specified' }}</td>
-                      <td>{{ employee.address?.thromde || employee.address?.dzongkhag || 'Not Specified' }}</td>
-                      <td>{{ employee.address?.country || 'Not Specified' }}</td>
                       <td>
+                        <span *ngIf="employee.address?.dzongkhag"></span>
+                        {{ employee.address?.dzongkhag || 'Not Specified' }}
+                      </td>
+                      <!-- <td>
                         <span class="badge" [ngClass]="employee.address?.isCurrent ? 'badge-success' : 'badge-success'">
                           {{ employee.address?.isCurrent ? 'Yes' : 'Yes' }}
                         </span>
-                      </td>
+                      </td> -->
                     </tr>
                   </tbody>
                 </table>
               </div>
             </div>
-          </div>
-
-          <!-- Bank Tab -->
-          <div *ngIf="activeTab === 'bank'" class="tab-panel">
-            <div class="content-header">
-              <div class="content-badges">
-                <span class="content-badge badge-blue">
-                  <i class="fa fa-building-columns"></i> {{ employee.bankDetail?.bankName || 'Not Specified' }}
-                </span>
-                <span class="content-badge badge-purple">
-                  <i class="fa fa-user-gear"></i> {{ employee.bankDetail?.accountNumber || 'Not Specified' }}
-                </span>
-              </div>
-
-            </div>
-
-            <div class="content-section">
+             <div class="content-section">
               <div class="table-responsive">
                 <table class="data-table">
                   <thead>
                     <tr>
                       <th>Bank Name</th>
-                      <th>Branch Name</th>
                       <th>Account Number</th>
                       <th>Account Type</th>
                     </tr>
@@ -376,7 +344,6 @@
                   <tbody>
                     <tr>
                       <td>{{ employee.bankDetail?.bankName || 'Not Specified' }}</td>
-                      <td>{{ employee.bankDetail?.branchName || 'Not Specified' }}</td>
                       <td>{{ employee.bankDetail?.accountNumber || 'Not Specified' }}</td>
                       <td>{{ employee.bankDetail?.accountType || 'Not Specified' }}</td>
                     </tr>
@@ -386,7 +353,6 @@
             </div>
           </div>
 
-          <!-- Education Tab -->
           <!-- Education Tab -->
           <div *ngIf="activeTab === 'education'" class="tab-panel">
             <div class="content-header">
@@ -405,6 +371,7 @@
                 <table class="data-table">
                   <thead>
                     <tr>
+                      <th>Education Level</th>
                       <th>Institution</th>
                       <th>Degree</th>
                       <th>Specialization</th>
@@ -414,6 +381,7 @@
                   <tbody>
                     <!-- Display main education if exists -->
                     <tr *ngIf="employee?.qualification?.institutionName">
+                      <td>{{ employee.qualification.qualificationType || 'Not Specified' }}</td>
                       <td>{{ employee.qualification.institutionName || 'Not Specified' }}</td>
                       <td>{{ employee.qualification.degreeName || 'Not Specified' }}</td>
                       <td>{{ employee.qualification.specialization || 'Not Specified' }}</td>
@@ -422,6 +390,7 @@
 
                     <!-- Display additional educations if they exist -->
                     <tr *ngFor="let edu of employee?.additionalEducations">
+                      <td>{{ edu.qualificationType || 'Not Specified' }}</td>
                       <td>{{ edu.institutionName || 'Not Specified' }}</td>
                       <td>{{ edu.degreeName || 'Not Specified' }}</td>
                       <td>{{ edu.specialization || 'Not Specified' }}</td>
@@ -438,531 +407,196 @@
               </div>
             </div>
           </div>
-        </div>
+
+  <!-- Documents Tab -->
+<div *ngIf="activeTab === 'documents'" class="tab-panel">
+  <div class="content-header">
+    <div class="content-badges">
+      <span class="content-badge badge-blue">
+        <i class="fa-solid fa-file"></i> Documents
+      </span>
+      <span class="content-badge badge-purple">
+        Total: {{employeeDocuments?.length || 0}} documents
+      </span>
+    </div>
+    <button class="btn btn-primary" (click)="openUploadModal()" *ngIf="canEditEmployee">
+      <i class="fa fa-upload"></i> Upload Document
+    </button>
+  </div>
+
+  <div class="content-section">
+    <h3 class="section-title">Employee Documents</h3>
+
+    <div class="table-responsive" *ngIf="employeeDocuments && employeeDocuments.length > 0; else noDocuments">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Document Name</th>
+            <th>Type</th>
+            <th>File Name</th>
+            <th>Upload Date</th>
+            <th>Size</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Paginated documents - show only 3 per page -->
+          <tr *ngFor="let doc of getPaginatedDocuments()">
+            <td>
+              <i class="fa" 
+                 [class.fa-file-pdf]="doc.fileType === 'application/pdf' || doc.fileName.endsWith('.pdf')"
+                 [class.fa-file-word]="doc.fileType === 'application/msword' || doc.fileType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || doc.fileName.endsWith('.docx') || doc.fileName.endsWith('.doc')"
+                 [class.fa-file-excel]="doc.fileType === 'application/vnd.ms-excel' || doc.fileType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || doc.fileName.endsWith('.xlsx') || doc.fileName.endsWith('.xls')"
+                 [class.fa-file-image]="doc.fileType === 'image/jpeg' || doc.fileType === 'image/jpg' || doc.fileType === 'image/png' || doc.fileName.endsWith('.jpg') || doc.fileName.endsWith('.jpeg') || doc.fileName.endsWith('.png')"
+                 [class.fa-file]="!(doc.fileType === 'application/pdf' || doc.fileType === 'application/msword' || doc.fileType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || doc.fileType === 'application/vnd.ms-excel' || doc.fileType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || doc.fileType === 'image/jpeg' || doc.fileType === 'image/jpg' || doc.fileType === 'image/png')">
+              </i>
+              {{ doc.documentName || doc.fileName }}
+            </td>
+            <td>
+              <span class="badge badge-info">
+                {{ getDocumentTypeName(doc.documentTypeId) }}
+              </span>
+            </td>
+            <td>{{ doc.fileName }}</td>
+            <td>{{ formatDate(doc.uploadDate) }}</td>
+            <td>{{ formatFileSize(doc.fileSize) }}</td>
+            <td>
+              <div class="action-buttons">
+                <button class="btn-icon btn-info" (click)="viewDocument(doc)" title="View Document">
+                  <i class="fa fa-eye"></i>
+                </button>
+                <button class="btn-icon btn-success" (click)="downloadDocument(doc)" title="Download Document">
+                  <i class="fa fa-download"></i>
+                </button>
+                <button class="btn-icon btn-danger" (click)="deleteDocument(doc)" title="Delete Document" *ngIf="canEditEmployee">
+                  <i class="fa fa-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      
+      <!-- Pagination Controls -->
+      <div class="pagination-controls" *ngIf="employeeDocuments.length > 3">
+        <button class="btn-pagination" (click)="previousPage()" [disabled]="currentPage === 1">
+          <i class="fa fa-chevron-left"></i> Previous
+        </button>
+        
+        <span class="pagination-info">
+          Page {{currentPage}} of {{totalPages}}
+        </span>
+        
+        <button class="btn-pagination" (click)="nextPage()" [disabled]="currentPage === totalPages">
+          Next <i class="fa fa-chevron-right"></i>
+        </button>
       </div>
     </div>
+
+    <ng-template #noDocuments>
+      <div class="empty-state">
+        <i class="fa-solid fa-folder-open"></i>
+        <p>No documents found for this employee</p>
+      </div>
+    </ng-template>
   </div>
-  <!-- Edit Employee Modal -->
-  <div class="emp-det-modal modal fade" [class.show]="showEditModal" [style.display]="showEditModal ? 'block' : 'none'">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-      <div class="emp-det-modal-content modal-content border-0 shadow">
-        <div class="emp-det-modal-header modal-header text-white border-0">
-          <h5 class="modal-title fw-bold">
-            Edit Employee
-          </h5>
-          <button type="button" class="btn-close btn-close-white" (click)="closeEditModal()"></button>
+</div>
+
+  <!-- Document Upload Modal -->
+  <div class="modal" [class.show]="showUploadModal" *ngIf="showUploadModal" style="display: block;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          <i class="fa fa-upload me-2"></i>
+          Upload Employee Document
+        </h5>
+        <button type="button" class="btn-close" (click)="closeUploadModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-info mb-3">
+          <i class="fa fa-info-circle me-2"></i>
+          Upload documents for {{employee?.firstName}} {{employee?.lastName}} ({{employee?.empCode}})
         </div>
 
-        <form [formGroup]="employeeForm" (ngSubmit)="saveEmployee()">
-          <div class="emp-det-modal-body modal-body p-4">
-            <div *ngIf="errorMessage" class="alert alert-danger mb-4">
-              {{ errorMessage }}
-            </div>
+        <div class="mb-3">
+          <label class="form-label">Document Type <span class="text-danger">*</span></label>
+          <select #docTypeSelect class="form-select" (change)="onDocumentTypeChange(docTypeSelect.value)" required>
+  <option value="">Select Document Type</option>
+  <option *ngFor="let dt of documentTypes" [value]="dt.id">{{ dt.typeName }}</option>
+</select>
+        </div>
 
-            <!-- Modal Tab Navigation -->
-            <div class="emp-det-tabs mb-4">
-              <ul class="nav nav-tabs">
-                <li class="nav-item">
-                  <a class="nav-link" [class.active]="isModalTabActive('basic')" (click)="selectModalTab('basic')">
-                    <i class="fas fa-user-circle mr-2"></i>Basic Info
-                  </a>
-                </li>
-                <li class="nav-item">
-                  <a class="nav-link" [class.active]="isModalTabActive('employment')"
-                    (click)="selectModalTab('employment')">
-                    <i class="fas fa-briefcase mr-2"></i>Employment
-                  </a>
-                </li>
-                <li class="nav-item">
-                  <a class="nav-link" [class.active]="isModalTabActive('contact-bank')"
-                    (click)="selectModalTab('contact-bank')">
-                    <i class="fas fa-address-card mr-2"></i>Contact & Bank
-                  </a>
-                </li>
-                <li class="nav-item">
-                  <a class="nav-link" [class.active]="isModalTabActive('education')"
-                    (click)="selectModalTab('education')">
-                    <i class="fas fa-graduation-cap mr-2"></i>Education
-                  </a>
-                </li>
-                <li class="nav-item">
-                  <a class="nav-link" [class.active]="isModalTabActive('address')" (click)="selectModalTab('address')">
-                    <i class="fas fa-map-marker-alt mr-2"></i>Address
-                  </a>
-                </li>
-                <li class="nav-item">
-                  <a class="nav-link" [class.active]="isModalTabActive('documents')"
-                    (click)="selectModalTab('documents')">
-                    <i class="fas fa-file-alt mr-2"></i>Documents
-                  </a>
-                </li>
-              </ul>
-            </div>
+        <div class="mb-3">
+          <label class="form-label">Document Name</label>
+          <input type="text" class="form-control" [(ngModel)]="uploadDocumentName" 
+                 placeholder="Optional document name">
+        </div>
 
-            <!-- Modal Tab Content -->
-            <div class="emp-det-tab-content">
-              <!-- Basic Info Tab -->
-              <div *ngIf="isModalTabActive('basic')" class="tab-pane active">
-                <div class="row g-3">
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">First Name</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="firstName"
-                      placeholder="Enter first name">
-                    <div *ngIf="employeeForm.get('firstName')?.invalid && employeeForm.get('firstName')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      First name is required (max 50 characters)
-                    </div>
-                  </div>
+        <div class="mb-3">
+          <label class="form-label">Select Files <span class="text-danger">*</span></label>
+          <div class="file-upload-area" (click)="fileInput.click()" (drop)="onFileDrop($event)"
+               (dragover)="onDragOver($event)" [class.drag-over]="isDragOver">
+            <i class="fa fa-cloud-upload-alt display-4 text-muted mb-2"></i>
+            <p class="mb-1">Drag & drop files here or click to browse</p>
+            <small class="text-muted">Supported: PDF, DOC, DOCX, XLS, XLSX, JPG, JPEG, PNG (Max 10MB each)</small>
+            <input #fileInput type="file" class="form-control" (change)="onUploadFileChange($event)" multiple
+                   style="display: none;">
+          </div>
+        </div>
 
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Middle Name</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="middleName"
-                      placeholder="Enter middle name">
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Last Name</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="lastName"
-                      placeholder="Enter last name">
-                    <div *ngIf="employeeForm.get('lastName')?.invalid && employeeForm.get('lastName')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      Last name is required (max 50 characters)
-                    </div>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Date of Birth</label>
-                    <input type="date" class="emp-det-form-input form-control" formControlName="dateOfBirth">
-                    <div *ngIf="employeeForm.get('dateOfBirth')?.invalid && employeeForm.get('dateOfBirth')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      Date of birth is required
-                    </div>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Gender</label>
-                    <select class="emp-det-form-select form-select" formControlName="gender">
-                      <option value="" disabled selected>Select Gender</option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Marital Status</label>
-                    <select class="emp-det-form-select form-select" formControlName="maritalStatus">
-                      <option value="" disabled selected>Select Marital Status</option>
-                      <option value="Single">Single</option>
-                      <option value="Married">Married</option>
-                      <option value="Divorced">Divorced</option>
-                      <option value="Widowed">Widowed</option>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Nationality</label>
-                    <select class="emp-det-form-select form-select" formControlName="nationality"
-                      (change)="onNationalityChange()">
-                      <option value="Bhutanese" selected>Bhutanese</option>
-                      <option value="Non-Bhutanese">Non-Bhutanese</option>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">CID Number</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="cidNumber"
-                      placeholder="Enter CID number">
-                    <div *ngIf="employeeForm.get('cidNumber')?.invalid && employeeForm.get('cidNumber')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      CID number is required (numbers only)
-                    </div>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Organization</label>
-                    <select class="emp-det-form-select form-select" formControlName="organization"
-                      (change)="onOrganizationChange()">
-                      <option value="" disabled selected>Select Organization</option>
-                      <option *ngFor="let org of organizations" [value]="org.orgId">
-                        {{ org.orgName }}
-                      </option>
-                    </select>
-                  </div>
+        <div class="mb-3" *ngIf="uploadSelectedFiles.length > 0">
+          <label class="form-label">Files to upload</label>
+          <div class="file-list">
+            <div class="file-item" *ngFor="let f of uploadSelectedFiles; let i = index">
+              <div class="file-info">
+                <i class="fa" 
+                   [class.fa-file-pdf]="f.type.includes('pdf')"
+                   [class.fa-file-word]="f.type.includes('word') || f.name.endsWith('.docx') || f.name.endsWith('.doc')"
+                   [class.fa-file-excel]="f.type.includes('excel') || f.name.endsWith('.xlsx') || f.name.endsWith('.xls')"
+                   [class.fa-file-image]="f.type.includes('image')" 
+                   [class.fa-file]="!f.type.includes('pdf') && !f.type.includes('word') && 
+                                    !f.type.includes('excel') && !f.type.includes('image')">
+                </i>
+                <div class="file-details">
+                  <span class="file-name">{{ f.name }}</span>
+                  <span class="file-size">{{ formatFileSize(f.size) }}</span>
                 </div>
               </div>
-
-              <!-- Employment Tab -->
-              <div *ngIf="isModalTabActive('employment')" class="tab-pane active">
-                <div class="row g-3">
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Hire Date</label>
-                    <input type="date" class="emp-det-form-input form-control" formControlName="hireDate">
-                    <div *ngIf="employeeForm.get('hireDate')?.invalid && employeeForm.get('hireDate')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      Hire date is required
-                    </div>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Employment Status</label>
-                    <select class="emp-det-form-select form-select" formControlName="employmentStatus">
-                      <option value="" disabled selected>Select Status</option>
-                      <option value="Active">Active</option>
-                      <option value="Inactive">Inactive</option>
-                      <option value="On Leave">On Leave</option>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Employment Type</label>
-                    <select class="emp-det-form-select form-select" formControlName="employmentType">
-                      <option value="" disabled selected>Select Employment Type</option>
-                      <option value="Regular">Regular</option>
-                      <option value="Contract">Contract</option>
-                      <option value="Temporary">Temporary</option>
-                      <option value="Probation">Probation</option>
-                      <option value="Intern">Intern</option>
-                      <option value="Consultant">Consultant</option>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Branch</label>
-                    <select class="emp-det-form-select form-select" formControlName="location"
-                      (change)="onBranchChangeInForm()">
-                      <option value="" disabled selected>Select Branch</option>
-                      <option *ngFor="let branch of branches" [value]="branch.branchName">
-                        {{ branch.branchName }}
-                      </option>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Department</label>
-                    <select class="emp-det-form-select form-select" formControlName="department"
-                      (change)="onDepartmentChange()" [disabled]="!employeeForm.get('location')?.value">
-                      <option value="" disabled selected>Select Department</option>
-                      <option *ngFor="let dept of formDepartments" [value]="dept.dept_id">
-                        {{ dept.dept_name }}
-                      </option>
-                    </select>
-                  </div>
-                  <!-- Inside the employment tab in edit modal -->
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Shift</label>
-                    <select formControlName="shift" class="form-control">
-                      <option value="">Select Shift</option>
-                      <option *ngFor="let shift of shifts" [value]="shift.shiftId">
-                        {{ shift.shiftName }} ({{ shift.startTime }} - {{ shift.endTime }})
-                      </option>
-                    </select>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Position</label>
-                    <select class="emp-det-form-select form-select" formControlName="position"
-                      [disabled]="!employeeForm.get('department')?.value">
-                      <option value="" disabled selected>Select Position</option>
-                      <option *ngFor="let pos of filteredPositions" [value]="pos.positionId">
-                        {{ pos.positionName }}
-                      </option>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Grade</label>
-                    <select class="emp-det-form-select form-select" formControlName="grade"
-                      (change)="onGradeChange($event)">
-                      <option value="" disabled selected>Select Grade</option>
-                      <option *ngFor="let grade of grades" [value]="grade.gradeId">
-                        {{ grade.gradeName }} ({{ grade.gradeCode }})
-                      </option>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Basic Salary</label>
-                    <input type="number" class="emp-det-form-input form-control" formControlName="basicSalary" readonly>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Max Salary</label>
-                    <input type="number" class="emp-det-form-input form-control" formControlName="maxSalary" readonly>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Contact & Bank Tab -->
-              <div *ngIf="isModalTabActive('contact-bank')" class="tab-pane active">
-                <div class="row g-3">
-                  <div class="col-12">
-                    <h6 class="fw-bold border-bottom pb-2 mb-3">Contact Information</h6>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Email</label>
-                    <input type="email" class="emp-det-form-input form-control" formControlName="email"
-                      placeholder="Enter Your Email">
-                    <div *ngIf="employeeForm.get('email')?.invalid && employeeForm.get('email')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      <span *ngIf="employeeForm.get('email')?.errors?.['required']">Email is required</span>
-                      <span *ngIf="employeeForm.get('email')?.errors?.['email']">Please enter a valid email
-                        address</span>
-                    </div>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Phone Number</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="phonePrimary"
-                      placeholder="Enter phone number">
-                    <div *ngIf="employeeForm.get('phonePrimary')?.invalid && employeeForm.get('phonePrimary')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      Phone number is required (numbers only)
-                    </div>
-                  </div>
-
-                  <div class="col-12 mt-4">
-                    <h6 class="fw-bold border-bottom pb-2 mb-3">Bank Details</h6>
-                  </div>
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Bank Name</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="bankName"
-                      placeholder="Enter bank name">
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Branch Name</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="branchName"
-                      placeholder="Enter branch name">
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Account Number</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="accountNumber"
-                      placeholder="Enter account number">
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Account Type</label>
-                    <select class="emp-det-form-select form-select" formControlName="accountType">
-                      <option value="" disabled selected>Select Account Type</option>
-                      <option value="Savings">Savings</option>
-                      <option value="Current">Current</option>
-                      <option value="Fixed Deposit">Fixed Deposit</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Education Tab -->
-              <div *ngIf="isModalTabActive('education')" class="tab-pane active">
-                <div class="education-container">
-                  <div class="education-form">
-                    <div class="row g-3">
-                      <div class="col-md-6">
-                        <label class="emp-det-form-label form-label fw-medium">Institution Name</label>
-                        <input type="text" class="emp-det-form-input form-control" formControlName="institutionName"
-                          placeholder="Enter institution name">
-                      </div>
-
-                      <div class="col-md-6">
-                        <label class="emp-det-form-label form-label fw-medium">Degree Name</label>
-                        <input type="text" class="emp-det-form-input form-control" formControlName="degreeName"
-                          placeholder="Enter degree name">
-                      </div>
-
-                      <div class="col-md-6">
-                        <label class="emp-det-form-label form-label fw-medium">Specialization</label>
-                        <input type="text" class="emp-det-form-input form-control" formControlName="specialization"
-                          placeholder="Enter specialization">
-                      </div>
-
-                      <div class="col-md-6">
-                        <label class="emp-det-form-label form-label fw-medium">Year of Completion</label>
-                        <input type="number" class="emp-det-form-input form-control" formControlName="yearOfCompletion"
-                          placeholder="Enter year">
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="add-more-container text-end mt-3">
-                    <button type="button" class="btn btn-sm btn-outline-primary" (click)="addEducation()">
-                      <i class="bi bi-plus-circle"></i> Add More Education
-                    </button>
-                  </div>
-
-                  <div class="additional-educations mt-4" *ngIf="educations.controls.length > 0">
-                    <div class="education-entry card mb-3" *ngFor="let education of educations.controls; let i = index"
-                      [formGroup]="education">
-                      <div class="card-header d-flex justify-content-between align-items-center bg-light">
-                        <h6 class="mb-0">Additional Education #{{i + 1}}</h6>
-                        <button type="button" class="btn btn-sm btn-danger" (click)="removeEducation(i)">
-                          <i class="bi bi-trash"></i>
-                        </button>
-                      </div>
-                      <div class="card-body">
-                        <div class="row g-3">
-                          <div class="col-md-6">
-                            <label class="emp-det-form-label form-label fw-medium">Institution Name</label>
-                            <input type="text" class="emp-det-form-input form-control"
-                              formControlName="institutionName">
-                          </div>
-
-                          <div class="col-md-6">
-                            <label class="emp-det-form-label form-label fw-medium">Degree Name</label>
-                            <input type="text" class="emp-det-form-input form-control" formControlName="degreeName">
-                          </div>
-
-                          <div class="col-md-6">
-                            <label class="emp-det-form-label form-label fw-medium">Specialization</label>
-                            <input type="text" class="emp-det-form-input form-control" formControlName="specialization">
-                          </div>
-
-                          <div class="col-md-6">
-                            <label class="emp-det-form-label form-label fw-medium">Year of Completion</label>
-                            <input type="number" class="emp-det-form-input form-control"
-                              formControlName="yearOfCompletion">
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Address Tab -->
-              <div *ngIf="isModalTabActive('address')" class="tab-pane active">
-                <div class="row g-3">
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">Address Type</label>
-                    <select class="emp-det-form-select form-select" formControlName="addressType">
-                      <option value="Permanent">Permanent</option>
-                      <option value="Temporary">Temporary</option>
-                      <option value="Correspondence">Correspondence</option>
-                    </select>
-                  </div>
-
-                  <!-- Address Line 1 (Village for Bhutanese) -->
-                  <div class="col-md-6">
-                    <label class="emp-det-form-label form-label fw-medium">
-                      {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Village' : 'Address Line 1' }}
-                    </label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="addressLine1"
-                      [placeholder]="employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Enter village' : 'Enter address line 1'">
-                    <div *ngIf="employeeForm.get('addressLine1')?.invalid && employeeForm.get('addressLine1')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Village is required' : 'Address line
-                      1 is required' }}
-                    </div>
-                  </div>
-
-                  <!-- Address Line 2 (Only for Non-Bhutanese) -->
-                  <div class="col-md-6" *ngIf="employeeForm.get('nationality')?.value !== 'Bhutanese'">
-                    <label class="emp-det-form-label form-label fw-medium">Address Line 2</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="addressLine2"
-                      placeholder="Enter address line 2">
-                    <div *ngIf="employeeForm.get('addressLine2')?.invalid && employeeForm.get('addressLine2')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      Address line 2 is required
-                    </div>
-                  </div>
-
-                  <!-- Thromde (Only for Bhutanese) -->
-                  <div class="col-md-6" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese'">
-                    <label class="emp-det-form-label form-label fw-medium">Thromde</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="thromde"
-                      placeholder="Enter thromde">
-                    <div *ngIf="employeeForm.get('thromde')?.invalid && employeeForm.get('thromde')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      Thromde is required
-                    </div>
-                  </div>
-
-                  <!-- Dzongkhag (Only for Bhutanese) -->
-                  <div class="col-md-6" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese'">
-                    <label class="emp-det-form-label form-label fw-medium">Dzongkhag</label>
-                    <input type="text" class="emp-det-form-input form-control" formControlName="dzongkhag"
-                      placeholder="Enter dzongkhag">
-                    <div *ngIf="employeeForm.get('dzongkhag')?.invalid && employeeForm.get('dzongkhag')?.touched"
-                      class="emp-det-form-error text-danger small mt-1">
-                      Dzongkhag is required
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Documents Tab -->
-              <div *ngIf="isModalTabActive('documents')" class="tab-pane active">
-                <div class="documents-tab-container">
-                  <div class="upload-section mb-4">
-                    <h6 class="fw-bold border-bottom pb-2 mb-3">Upload Documents</h6>
-                    <div class="file-upload-area" (click)="triggerFileInput()">
-                      <input #fileInput type="file" class="d-none" (change)="onFileSelected($event)" multiple>
-                      <div class="upload-icon">
-                        <i class="bi bi-cloud-arrow-up"></i>
-                      </div>
-                      <div class="upload-text">
-                        <p>Drag & drop files here or click to browse</p>
-                        <small class="text-muted">Supported formats: PDF, DOCX, XLSX, JPG, PNG (Max 5MB each)</small>
-                      </div>
-                    </div>
-                    <div class="selected-files mt-3" *ngIf="selectedFiles.length > 0">
-                      <div class="file-item" *ngFor="let file of selectedFiles; let i = index">
-                        <div class="file-info">
-                          <i [class]="getFileIconClass(file.name)"></i>
-                          <div>
-                            <div>{{ file.name }}</div>
-                            <small>{{ formatFileSize(file.size) }}</small>
-                          </div>
-                        </div>
-                        <button class="btn btn-sm btn-danger" (click)="removeFile(i)">
-                          <i class="bi bi-trash"></i>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="existing-documents" *ngIf="employeeDocuments.length > 0">
-                    <h6 class="fw-bold border-bottom pb-2 mb-3">Existing Documents</h6>
-                    <div class="document-list">
-                      <div class="document-item" *ngFor="let doc of employeeDocuments">
-                        <div class="document-info">
-                          <i [class]="getFileIconClass(doc.fileName)"></i>
-                          <div>
-                            <div>{{ doc.fileName }}</div>
-                            <small>Uploaded: {{ doc.uploadDate | date:'mediumDate' }}</small>
-                          </div>
-                        </div>
-                        <div class="document-actions">
-                          <a href="{{ getDocumentUrl(doc.id) }}" target="_blank" class="btn btn-sm btn-outline-primary">
-                            <i class="bi bi-eye"></i>
-                          </a>
-                          <button class="btn btn-sm btn-outline-danger" (click)="deleteDocument(doc.id)">
-                            <i class="bi bi-trash"></i>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeSelectedUploadFile(i)">
+                <i class="fa fa-times"></i>
+              </button>
             </div>
           </div>
+        </div>
 
-          <div class="emp-det-modal-footer modal-footer border-0 p-4 pt-0">
-            <button type="button" class="emp-det-cancel-btn btn btn-outline-dark" (click)="closeEditModal()">
-              Cancel
-            </button>
-            <button type="submit" class="emp-det-save-btn btn" [disabled]="isSaving">
-              <span *ngIf="!isSaving">Update Employee</span>
-              <span *ngIf="isSaving" class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-            </button>
-          </div>
-        </form>
+        <div *ngIf="uploadErrorMessage" class="alert alert-danger mt-3">
+          <i class="fa fa-exclamation-triangle me-2"></i>
+          {{ uploadErrorMessage }}
+        </div>
+        <div *ngIf="uploadSuccessMessage" class="alert alert-success mt-3">
+          <i class="fa fa-check-circle me-2"></i>
+          {{ uploadSuccessMessage }}
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="closeUploadModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" (click)="submitDocumentUpload()"
+                >
+          <span *ngIf="!isUploadingDocument">
+            <i class="fa fa-upload me-2"></i>Upload
+          </span>
+          <span *ngIf="isUploadingDocument">
+            <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+            Uploading...
+          </span>
+        </button>
       </div>
     </div>
   </div>
 
   <!-- Modal Backdrop -->
-  <div class="emp-det-modal-backdrop modal-backdrop fade" [class.show]="showEditModal"
-    [style.display]="showEditModal ? 'block' : 'none'" (click)="closeEditModal()">
+  <div class="modal-backdrop" [class.show]="showUploadModal" *ngIf="showUploadModal"></div>
+        <!-- </div> -->
+      <!-- </div> -->
+    <!-- </div> -->
   </div>
