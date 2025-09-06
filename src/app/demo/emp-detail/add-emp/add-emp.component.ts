@@ -5,8 +5,10 @@ import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { HttpClient, HttpHeaders, HttpErrorResponse } from '@angular/common/http';
 import Swal from 'sweetalert2';
 import { environment } from 'src/environments/environment';
-import { catchError, throwError, map, Observable, of } from 'rxjs';
+import { catchError, throwError, map, Observable, of, forkJoin } from 'rxjs';
 import { Router, ActivatedRoute } from '@angular/router';
+import { FilterByTypePipe } from './filter-by-type.pipe';
+
 
 // [Interface definitions remain the same - keeping them for completeness]
 interface Department {
@@ -41,7 +43,25 @@ interface SalaryStructure {
   maxSalary: number;
   salaryStructures: any[];
 }
-
+interface SalaryComponent {
+  componentId: string;
+  orgId: string;
+  componentName: string;
+  componentCode: string;
+  componentType: 'Earning' | 'Deduction';
+  calculationBasis: 'Fixed' | 'Percentage' | 'Formula';
+  calculationFormula: string | null;
+  fixedValue?: number;
+  percentage?: number;
+  taxApplicable: boolean;
+  statutoryRequirement: boolean;
+  displayOrder: number | null;
+  createdDate: string;
+  modifiedDate: string;
+  isDeduction?: boolean;
+  isEditable?: boolean;
+  calculatedValue?: number;
+}
 interface Branch {
   branchId: string;
   branchName: string;
@@ -120,7 +140,7 @@ interface ApiEmployeeResponse {
 @Component({
   selector: 'app-add-emp',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule,FilterByTypePipe],
   templateUrl: './add-emp.component.html',
   styleUrls: ['./add-emp.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush // Add this line
@@ -142,7 +162,11 @@ export class AddEmpComponent implements OnInit {
 
   private tabControlMap: { [key: string]: string[] } = {
     'basic': ['nationality', 'cidNumber', 'firstName', 'middleName', 'lastName', 'dateOfBirth', 'gender', 'maritalStatus', 'organization', 'educationLevel', 'schoolName', 'institutionName', 'degreeName', 'specialization', 'yearOfCompletion', 'mainQualificationId', 'certificateNumber'],
-    'contact-address': ['email', 'phonePrimary', 'addressType', 'addressLine1', 'addressLine2', 'thromde', 'dzongkhag', 'country', 'addressId', 'postalCode', 'proofDocumentType'],
+    'contact-address': [
+      'email', 'phonePrimary', 'emailSecondary', 'phoneSecondary',
+      'permanentAddressLine1', 'permanentAddressLine2', 'permanentThromde', 'permanentDzongkhag', 'permanentCountry', 'permanentPostalCode', 'permanentProofDocumentType',
+      'temporaryAddressLine1', 'temporaryAddressLine2', 'temporaryThromde', 'temporaryDzongkhag', 'temporaryCountry', 'temporaryPostalCode', 'temporaryProofDocumentType'
+    ],
     'employment': ['hireDate', 'employmentType', 'department', 'position', 'location', 'grade', 'shift', 'employmentStatus'],
     'banking-payroll': ['bankName', 'accountNumber', 'accountType', 'bankDetailId', 'ifscCode', 'accountHolderName'],
     'previous-employment': ['previousEmployments'],
@@ -177,6 +201,13 @@ export class AddEmpComponent implements OnInit {
   profileImagePreview: string | ArrayBuffer | null = null;
   isUploadingProfile = false;
 
+
+  salaryComponents: any[] = [];
+isLoadingSalaryComponents = false;
+isCommittingSalary = false;
+salaryComponentsMaster: any[] = [];
+
+
   private readonly apiUrl = `${environment.apiUrl}/api/v1/employees`;
   private readonly deptApiUrl = `${environment.apiUrl}/api/v1/departments`;
   private readonly positionApiUrl = `${environment.apiUrl}/api/v1/job-positions`;
@@ -196,8 +227,11 @@ export class AddEmpComponent implements OnInit {
     'Pemagatshel', 'Punakha', 'Samdrup Jongkhar', 'Samtse', 'Sarpang', 'Thimphu',
     'Trashigang', 'Trashiyangtse', 'Trongsa', 'Tsirang', 'Wangdue Phodrang', 'Zhemgang'
   ];
-  filteredDzongkhags: string[] = [];
-  showDzongkhagDropdown: boolean = false;
+  // Removed filteredDzongkhags and showDzongkhagDropdown
+  filteredPermanentDzongkhags: string[] = [];
+  showPermanentDzongkhagDropdown: boolean = false;
+  filteredTemporaryDzongkhags: string[] = [];
+  showTemporaryDzongkhagDropdown: boolean = false;
 
   constructor(
     private fb: FormBuilder,
@@ -210,28 +244,341 @@ export class AddEmpComponent implements OnInit {
     this.previousEmployments = this.fb.array([]);
   }
 
-  ngOnInit(): void {
-    this.route.paramMap.subscribe(params => {
-      const employeeId = params.get('empId');
-      if (employeeId) {
-        this.isEditMode = true;
-        this.employeeId = employeeId;
+ ngOnInit(): void {
+  this.loadSalaryComponentsMaster();
+  this.route.paramMap.subscribe(params => {
+    const employeeId = params.get('empId');
+    if (employeeId) {
+      this.isEditMode = true;
+      this.employeeId = employeeId;
+    }
+    this.loadInitialData().then(() => {
+      if (this.isEditMode && this.employeeId) {
+        this.loadEmployeeData(this.employeeId);
+        this.employeeForm.get('empCode')?.disable();
+      } else {
+        this.loadNextEmpCode();
+        this.employeeForm.get('empCode')?.enable();
       }
-      this.loadInitialData().then(() => {
-        if (this.isEditMode && this.employeeId) {
-          this.loadEmployeeData(this.employeeId);
-          this.employeeForm.get('empCode')?.disable();
-        } else {
-          this.loadNextEmpCode();
-          this.employeeForm.get('empCode')?.enable();
-        }
-        this.onEducationLevelChange(); // Ensure primary education fields are updated after form population
-        this.cdr.markForCheck(); // Mark for check after initial data load
-      });
+      this.onEducationLevelChange();
+      this.cdr.markForCheck();
     });
-    this.filteredDzongkhags = [...this.dzongkhags];
+  });
+  
+  // Watch for gross salary changes
+  this.employeeForm.get('grossSalary')?.valueChanges.subscribe(value => {
+    if (value && this.salaryComponentsMaster.length > 0) {
+      this.calculateSalaryComponents(value);
+    }
+  });
+}
+private loadSalaryComponentsMaster(): void {
+  this.isLoadingSalaryComponents = true;
+  this.http.get<SalaryComponent[]>(`${environment.payrollApiUrl}/api/salary-components`, this.httpOptions)
+    .pipe(
+      catchError((error: HttpErrorResponse) => {
+        this.errorMessage = 'Failed to load salary components. Please try again later.';
+        this.isLoadingSalaryComponents = false;
+        return throwError(() => error);
+      })
+    )
+    .subscribe({
+      next: (components) => {
+        // Process components to add isDeduction flag
+        this.salaryComponentsMaster = components.map(component => ({
+          ...component,
+          isDeduction: component.componentType === 'Deduction'
+        }));
+        this.isLoadingSalaryComponents = false;
+        
+        // If gross salary already has a value, calculate components immediately
+        const grossSalary = this.employeeForm.get('grossSalary')?.value;
+        if (grossSalary) {
+          this.calculateSalaryComponents(grossSalary);
+        }
+        
+        this.cdr.markForCheck();
+      },
+      error: (error) => {
+        this.isLoadingSalaryComponents = false;
+        this.cdr.markForCheck();
+      }
+    });
+}
+
+onGrossSalaryChange(): void {
+  const grossSalary = this.employeeForm.get('grossSalary')?.value;
+  if (grossSalary && this.salaryComponentsMaster.length > 0) {
+    this.calculateSalaryComponents(grossSalary);
+  } else {
+    this.salaryComponents = [];
+  }
+  this.cdr.markForCheck();
+}
+
+private calculateSalaryComponents(grossSalary: number): void {
+  if (!grossSalary || grossSalary <= 0) {
+    this.salaryComponents = [];
+    return;
   }
 
+  // Reset components
+  this.salaryComponents = [];
+  
+  // First pass: Calculate all basic components
+  this.salaryComponentsMaster.forEach(component => {
+    let componentValue = 0;
+    let isEditable = false;
+    
+    // Calculate based on calculation basis
+    switch(component.calculationBasis) {
+      case 'Percentage':
+        if (component.percentage) {
+          componentValue = grossSalary * (component.percentage / 100);
+        }
+        break;
+        
+      case 'Fixed':
+        if (component.fixedValue) {
+          componentValue = component.fixedValue;
+        } else {
+          componentValue = 0;
+          isEditable = true;
+        }
+        break;
+        
+      case 'Formula':
+        // For formula-based components, calculate basic ones first
+        if (component.calculationFormula) {
+          // Calculate BASIC component first (typically a percentage of gross)
+          if (component.componentCode === 'BASIC') {
+            // BASIC is usually 40-60% of gross salary
+            componentValue = grossSalary * 0.45; 
+          } else {
+            // Other formulas will be calculated in second pass
+            componentValue = 0;
+          }
+        }
+        break;
+    }
+    
+    this.salaryComponents.push({
+      ...component,
+      calculatedValue: componentValue,
+      isDeduction: component.componentType === 'Deduction',
+      isEditable: isEditable
+    });
+  });
+  
+  // Second pass: Calculate formula-based components that depend on others
+  this.salaryComponents.forEach(component => {
+    if (component.calculationBasis === 'Formula' && component.calculationFormula && component.componentCode !== 'BASIC') {
+      try {
+        component.calculatedValue = this.evaluateSalaryFormula(
+          component.calculationFormula, 
+          grossSalary, 
+          this.salaryComponents
+        );
+      } catch (error) {
+        console.error(`Error evaluating formula for ${component.componentName}:`, error);
+        component.calculatedValue = 0;
+      }
+    }
+  });
+  
+  this.cdr.markForCheck();
+}
+private evaluateSalaryFormula(formula: string, grossSalary: number, components: any[]): number {
+  try {
+    // Create a context with all available values
+    const context: any = {
+      GROSS: grossSalary,
+      gross: grossSalary,
+      grossSalary: grossSalary
+    };
+    
+    // Add all component values to context using their codes
+    components.forEach(component => {
+      if (component.calculatedValue !== undefined) {
+        context[component.componentCode] = component.calculatedValue;
+      }
+    });
+    
+    // Handle specific known formulas
+    if (formula.includes('BASIC * 0.4')) {
+      const basicComponent = components.find(c => c.componentCode === 'BASIC');
+      const basicValue = basicComponent?.calculatedValue || 0;
+      console.log(`Allowance calculation: BASIC = ${basicValue}, Allowance = ${basicValue * 0.4}`);
+      return basicValue * 0.4;
+    }
+    
+    if (formula.includes('closing_bal/days * gross')) {
+      return 0; // Placeholder for LWP
+    }
+    
+    // For other formulas, replace variables and evaluate
+    let evaluatedFormula = formula;
+    
+    Object.keys(context).forEach(key => {
+      if (evaluatedFormula.includes(key)) {
+        evaluatedFormula = evaluatedFormula.replace(
+          new RegExp('\\b' + key + '\\b', 'g'),
+          context[key].toString()
+        );
+      }
+    });
+    
+    const safeExpression = evaluatedFormula.replace(/[^0-9+\-*/().]/g, '');
+    return this.safeEval(safeExpression);
+  } catch (error) {
+    console.error('Formula evaluation error:', error, 'Formula:', formula);
+    return 0;
+  }
+}
+
+private safeEval(expression: string): number {
+  try {
+    // Use Function constructor for safe evaluation
+    return Function(`"use strict"; return (${expression})`)();
+  } catch (error) {
+    console.error('Error evaluating expression:', error, 'Expression:', expression);
+    return 0;
+  }
+}
+onComponentValueChange(): void {
+  // Recalculate any formula-based components that might depend on changed values
+  this.salaryComponents.forEach(component => {
+    if (component.calculationBasis === 'Formula' && component.calculationFormula) {
+      const grossSalary = this.employeeForm.get('grossSalary')?.value;
+      if (grossSalary) {
+        try {
+          component.calculatedValue = this.evaluateSalaryFormula(
+            component.calculationFormula, 
+            grossSalary, 
+            this.salaryComponents
+          );
+        } catch (error) {
+          console.error(`Error re-evaluating formula for ${component.componentName}:`, error);
+        }
+      }
+    }
+  });
+  
+  this.cdr.markForCheck();
+}
+private evaluateFormula(formula: string): number {
+  try {
+    // Remove any unsafe characters and evaluate
+    const safeFormula = formula
+      .replace(/[^0-9+\-*/().%]/g, '')
+      .replace(/%/g, '/100');
+    
+    // Use Function constructor for evaluation
+    return Function(`"use strict"; return (${safeFormula})`)();
+  } catch (error) {
+    console.error('Formula evaluation error:', error, 'Formula:', formula);
+    return 0;
+  }
+}
+
+calculateNetSalary(): number {
+  let totalEarnings = 0;
+  let totalDeductions = 0;
+  
+  this.salaryComponents.forEach(component => {
+    if (component.isDeduction) {
+      totalDeductions += component.calculatedValue || 0;
+    } else {
+      totalEarnings += component.calculatedValue || 0;
+    }
+  });
+  
+  return totalEarnings - totalDeductions;
+}
+
+commitSalaryStructure(): void {
+  if (!this.employeeId || this.salaryComponents.length === 0) {
+    this.errorMessage = 'Cannot commit salary structure. Please ensure employee is saved and salary components are calculated.';
+    return;
+  }
+  
+  this.isCommittingSalary = true;
+  this.errorMessage = '';
+  
+  const employeeName = `${this.employeeForm.get('firstName')?.value} ${this.employeeForm.get('lastName')?.value}`;
+  const grossSalary = this.employeeForm.get('grossSalary')?.value;
+  const currentDate = new Date().toISOString().split('T')[0];
+  const currentDateTime = new Date().toISOString();
+  
+  // Create individual requests for each component
+  const requests = this.salaryComponents.map(component => {
+    const payload = {
+      employeeId: this.employeeId,
+      employeeName: employeeName,
+      componentId: component.componentId,
+      componentName: component.componentName,
+      componentCode: component.componentCode,
+      componentValue: component.calculatedValue || 0,
+      effectiveFrom: currentDate,
+      isCurrent: true,
+      remarks: `Auto-generated based on gross salary of ${grossSalary}`,
+      createdDate: currentDateTime,
+      modifiedDate: currentDateTime
+    };
+    
+    console.log('Sending component:', payload);
+    
+    return this.http.post(`${environment.payrollApiUrl}/api/salary-details`, payload, this.httpOptions)
+      .pipe(
+        catchError(error => {
+          console.error(`Failed to commit component ${component.componentName}:`, error);
+          // Return a success object with error info instead of throwing
+          return of({ 
+            success: false, 
+            component: component.componentName, 
+            error: error.message 
+          });
+        })
+      );
+  });
+  
+  // Execute all requests
+  forkJoin(requests).subscribe({
+    next: (responses: any[]) => {
+      this.isCommittingSalary = false;
+      
+      // Check if any requests failed
+      const failedComponents = responses.filter(response => 
+        response && !response.success && response.component
+      );
+      
+      if (failedComponents.length === 0) {
+        Swal.fire({
+          title: 'Success!',
+          text: 'All salary components committed successfully!',
+          icon: 'success',
+          confirmButtonText: 'OK',
+          confirmButtonColor: '#0d6efd'
+        });
+      } else {
+        Swal.fire({
+          title: 'Partial Success',
+          text: `Some components failed to commit: ${failedComponents.map(fc => fc.component).join(', ')}`,
+          icon: 'warning',
+          confirmButtonText: 'OK',
+          confirmButtonColor: '#0d6efd'
+        });
+      }
+      this.cdr.markForCheck();
+    },
+    error: (error) => {
+      this.isCommittingSalary = false;
+      this.errorMessage = 'Failed to commit salary structure. Please try again.';
+      console.error('Overall commit error:', error);
+      this.cdr.markForCheck();
+    }
+  });
+}
   // [All initialization and data loading methods remain the same]
   private initializeForm(): void {
     this.employeeForm = this.fb.group({
@@ -275,18 +622,30 @@ export class AddEmpComponent implements OnInit {
       educations: this.fb.array([]),
       mainQualificationId: [''],
       certificateNumber: [''],
-      addressType: ['Permanent'],
-      addressLine1: [''],
-      addressLine2: [''],
-      thromde: [''],
-      dzongkhag: [''],
-      country: ['Bhutan'],
+      // Removed addressType, addressLine1, addressLine2, thromde, dzongkhag, country
+      // New controls for Permanent Address
+      permanentAddressId: [''],
+      permanentAddressLine1: [''],
+      permanentAddressLine2: [''],
+      permanentThromde: [''],
+      permanentDzongkhag: [''],
+      permanentCountry: ['Bhutan'],
+      permanentPostalCode: [''],
+      permanentProofDocumentType: [''],
+      // New controls for Temporary Address
+      temporaryAddressId: [''],
+      temporaryAddressLine1: [''],
+      temporaryAddressLine2: [''],
+      temporaryThromde: [''],
+      temporaryDzongkhag: [''],
+      temporaryCountry: ['Bhutan'],
+      temporaryPostalCode: [''],
+      temporaryProofDocumentType: [''],
       profileImage: [''], // Add this line for profile image
+      grossSalary: [null, [Validators.required, Validators.min(0)]],
     });
 
-    this.employeeForm.addControl('addressId', this.fb.control(''));
-    this.employeeForm.addControl('postalCode', this.fb.control(''));
-    this.employeeForm.addControl('proofDocumentType', this.fb.control(''));
+    // Removed original address-related addControl calls
     this.employeeForm.addControl('reasonCode', this.fb.control(''));
     this.employeeForm.addControl('approvalReference', this.fb.control(''));
     this.employeeForm.addControl('processedBy', this.fb.control(''));
@@ -463,7 +822,6 @@ export class AddEmpComponent implements OnInit {
       return;
     }
 
-    this.showDzongkhagDropdown = false;
     this.isSaving = true;
     this.errorMessage = '';
     this.cdr.markForCheck(); // Mark for check when saving starts
@@ -555,7 +913,6 @@ export class AddEmpComponent implements OnInit {
           gradeId: formValue.grade,
           verificationStatus: 'Pending',
            // Include profile image in PUT request to preserve it (PUT replaces entire record)
-           // Try both field names to ensure compatibility
            ...(profileImageToPreserve && { 
              profileImg: profileImageToPreserve,
              profileImage: profileImageToPreserve 
@@ -574,21 +931,53 @@ export class AddEmpComponent implements OnInit {
           isEmergencyContact: false,
           verificationStatus: 'Pending',
         }],
-        addresses: [{
-          ...(this.isEditMode && formValue.addressId && { addressId: formValue.addressId }),
-          addressType: formValue.addressType || 'Permanent',
-          addressLine1: formValue.addressLine1,
-          addressLine2: formValue.addressLine2 || '',
-          postalCode: formValue.postalCode || '',
-          thromde: formValue.thromde || '',
-          dzongkhag: formValue.dzongkhag || '',
-          country: formValue.country || 'Bhutan',
-          isCurrent: true,
-          proofDocumentType: formValue.proofDocumentType || '',
-          verificationStatus: 'Pending',
-          effectiveFrom: this.formatDateForAPI(new Date()), // LocalDate
-          ...(formValue.effectiveTo && { effectiveTo: this.formatDateForAPI(new Date(formValue.effectiveTo)) }), // LocalDate
-        }],
+        addresses: (() => {
+          const addressesArray = [
+            {
+              ...(this.isEditMode && formValue.permanentAddressId && { addressId: formValue.permanentAddressId }),
+              addressType: 'Permanent',
+              addressLine1: formValue.permanentAddressLine1,
+              addressLine2: formValue.permanentAddressLine2 || '',
+              postalCode: formValue.permanentPostalCode || '',
+              thromde: formValue.permanentThromde || '',
+              dzongkhag: formValue.permanentDzongkhag || '',
+              country: formValue.permanentCountry || 'Bhutan',
+              isCurrent: true,
+              proofDocumentType: formValue.permanentProofDocumentType || '',
+              verificationStatus: 'Pending',
+              effectiveFrom: this.formatDateForAPI(new Date()), // LocalDate
+              ...(formValue.permanentEffectiveTo && { effectiveTo: this.formatDateForAPI(new Date(formValue.permanentEffectiveTo)) }), // LocalDate
+            },
+          ];
+
+          const isTemporaryAddressActuallyFilled = 
+            formValue.temporaryAddressLine1 ||
+            formValue.temporaryAddressLine2 ||
+            formValue.temporaryThromde ||
+            formValue.temporaryDzongkhag ||
+            formValue.temporaryPostalCode ||
+            formValue.temporaryProofDocumentType;
+
+          if (isTemporaryAddressActuallyFilled) {
+            addressesArray.push({
+              ...(this.isEditMode && formValue.temporaryAddressId && { addressId: formValue.temporaryAddressId }),
+              addressType: 'Temporary',
+              addressLine1: formValue.temporaryAddressLine1 || '',
+              addressLine2: formValue.temporaryAddressLine2 || '',
+              postalCode: formValue.temporaryPostalCode || '',
+              thromde: formValue.temporaryThromde || '',
+              dzongkhag: formValue.temporaryDzongkhag || '',
+              country: formValue.temporaryCountry || 'Bhutan',
+              isCurrent: false,
+              proofDocumentType: formValue.temporaryProofDocumentType || '',
+              verificationStatus: 'Pending',
+              effectiveFrom: this.formatDateForAPI(new Date()), // LocalDate
+              ...(formValue.temporaryEffectiveTo && { effectiveTo: this.formatDateForAPI(new Date(formValue.temporaryEffectiveTo)) }), // LocalDate
+            });
+          }
+
+          return addressesArray;
+        })(),
         qualifications: qualificationsPayload,
         bankDetails: [{
           ...(this.isEditMode && formValue.bankDetailId && { bankDetailId: formValue.bankDetailId }),
@@ -842,6 +1231,9 @@ export class AddEmpComponent implements OnInit {
     // All other qualifications are additional
     otherQualifications = qualifications.filter(q => q !== primaryQualification);
 
+    const permanentAddress = employeeData.addresses.find((addr: any) => addr.addressType === 'Permanent') || {};
+    const temporaryAddress = employeeData.addresses.find((addr: any) => addr.addressType === 'Temporary') || {};
+
     this.employeeForm.patchValue({
       empCode: employee.empCode || '',
       empId: employee.empId || '',
@@ -882,15 +1274,26 @@ export class AddEmpComponent implements OnInit {
       yearOfCompletion: primaryQualification?.yearOfCompletion || null,
       mainQualificationId: primaryQualification?.qualificationId || '',
       certificateNumber: primaryQualification?.certificateNumber || '',
-      addressType: address.addressType || 'Permanent',
-      addressLine1: address.addressLine1,
-      addressLine2: address.addressLine2,
-      addressId: address.addressId || '',
-      postalCode: address.postalCode || '',
-      proofDocumentType: address.proofDocumentType || '',
-      thromde: address.thromde,
-      dzongkhag: address.dzongkhag,
-      country: address.country || 'Bhutan',
+      // Permanent Address fields
+      permanentAddressId: permanentAddress.addressId || '',
+      permanentAddressLine1: permanentAddress.addressLine1 || '',
+      permanentAddressLine2: permanentAddress.addressLine2 || '',
+      permanentThromde: permanentAddress.thromde || '',
+      permanentDzongkhag: permanentAddress.dzongkhag || '',
+      permanentCountry: permanentAddress.country || 'Bhutan',
+      permanentPostalCode: permanentAddress.postalCode || '',
+      permanentProofDocumentType: permanentAddress.proofDocumentType || '',
+      permanentEffectiveTo: permanentAddress.effectiveTo || '',
+      // Temporary Address fields
+      temporaryAddressId: temporaryAddress.addressId || '',
+      temporaryAddressLine1: temporaryAddress.addressLine1 || '',
+      temporaryAddressLine2: temporaryAddress.addressLine2 || '',
+      temporaryThromde: temporaryAddress.thromde || '',
+      temporaryDzongkhag: temporaryAddress.dzongkhag || '',
+      temporaryCountry: temporaryAddress.country || 'Bhutan',
+      temporaryPostalCode: temporaryAddress.postalCode || '',
+      temporaryProofDocumentType: temporaryAddress.proofDocumentType || '',
+      temporaryEffectiveTo: temporaryAddress.effectiveTo || '',
       // CRITICAL: Ensure profile image is preserved - handle both field names
       profileImage: employee.profileImg || employee.profileImage || '',
     });
@@ -1219,42 +1622,65 @@ export class AddEmpComponent implements OnInit {
     }
     cidNumberControl.updateValueAndValidity();
 
-    const addressLine1 = this.employeeForm.get('addressLine1');
-    const addressLine2 = this.employeeForm.get('addressLine2');
-    const thromde = this.employeeForm.get('thromde');
-    const dzongkhag = this.employeeForm.get('dzongkhag');
+    // Get controls for permanent address
+    const permanentAddressLine1 = this.employeeForm.get('permanentAddressLine1');
+    const permanentAddressLine2 = this.employeeForm.get('permanentAddressLine2');
+    const permanentThromde = this.employeeForm.get('permanentThromde');
+    const permanentDzongkhag = this.employeeForm.get('permanentDzongkhag');
+    
+    // Get controls for temporary address
+    const temporaryAddressLine1 = this.employeeForm.get('temporaryAddressLine1');
+    const temporaryAddressLine2 = this.employeeForm.get('temporaryAddressLine2');
+    const temporaryThromde = this.employeeForm.get('temporaryThromde');
+    const temporaryDzongkhag = this.employeeForm.get('temporaryDzongkhag');
 
-    addressLine1?.clearValidators();
-    addressLine2?.clearValidators();
-    thromde?.clearValidators();
-    dzongkhag?.clearValidators();
+    // Clear all address-related validators first
+    permanentAddressLine1?.clearValidators();
+    permanentAddressLine2?.clearValidators();
+    permanentThromde?.clearValidators();
+    permanentDzongkhag?.clearValidators();
+    temporaryAddressLine1?.clearValidators();
+    temporaryAddressLine2?.clearValidators();
+    temporaryThromde?.clearValidators();
+    temporaryDzongkhag?.clearValidators();
 
-    addressLine1?.setValidators(Validators.required);
-
+    // Apply required validators based on nationality
     if (selectedNationality === 'Bhutanese') {
-      dzongkhag?.setValidators(Validators.required);
-      addressLine1?.setValidators(Validators.required);
-      thromde?.setValidators(Validators.required);
+      permanentDzongkhag?.setValidators(Validators.required);
+      permanentAddressLine1?.setValidators(Validators.required);
+      permanentThromde?.setValidators(Validators.required);
       
-      if (addressLine2?.value) {
-        this.employeeForm.patchValue({ addressLine2: '' });
-      }
-    } else {
-      addressLine1?.setValidators(Validators.required);
-      addressLine2?.setValidators(Validators.required);
+      // Removed temporary address validators
 
-      if (thromde?.value || dzongkhag?.value) {
-        this.employeeForm.patchValue({
-          thromde: '',
-          dzongkhag: ''
-        });
-      }
+      // Clear addressLine2 if it has a value for Bhutanese nationality
+      if (permanentAddressLine2?.value) permanentAddressLine2.setValue('');
+      // Removed temporaryAddressLine2 clearing
+
+    } else {
+      permanentAddressLine1?.setValidators(Validators.required);
+      permanentAddressLine2?.setValidators(Validators.required);
+      
+      // Removed temporary address validators
+
+      // Clear thromde and dzongkhag if they have values for non-Bhutanese nationality
+      if (permanentThromde?.value) permanentThromde.setValue('');
+      if (permanentDzongkhag?.value) permanentDzongkhag.setValue('');
+      // Removed temporary thromde and dzongkhag clearing
     }
 
-    addressLine1?.updateValueAndValidity();
-    addressLine2?.updateValueAndValidity();
-    thromde?.updateValueAndValidity();
-    dzongkhag?.updateValueAndValidity();
+    // Update validity for all address fields
+    permanentAddressLine1?.updateValueAndValidity();
+    permanentAddressLine2?.updateValueAndValidity();
+    permanentThromde?.updateValueAndValidity();
+    permanentDzongkhag?.updateValueAndValidity();
+    temporaryAddressLine1?.clearValidators();
+    temporaryAddressLine2?.clearValidators();
+    temporaryThromde?.clearValidators();
+    temporaryDzongkhag?.clearValidators();
+    temporaryAddressLine1?.updateValueAndValidity();
+    temporaryAddressLine2?.updateValueAndValidity();
+    temporaryThromde?.updateValueAndValidity();
+    temporaryDzongkhag?.updateValueAndValidity();
     this.cdr.markForCheck(); // Mark for check after nationality change
   }
 
@@ -1508,7 +1934,21 @@ export class AddEmpComponent implements OnInit {
     if (confirm('Are you sure you want to reset the form? All entered data will be lost.')) {
       this.employeeForm.reset({
         nationality: 'Bhutanese',
-        addressType: 'Permanent',
+        // Removed addressType
+        permanentAddressLine1: '',
+        permanentAddressLine2: '',
+        permanentThromde: '',
+        permanentDzongkhag: '',
+        permanentCountry: 'Bhutan',
+        permanentPostalCode: '',
+        permanentProofDocumentType: '',
+        temporaryAddressLine1: '',
+        temporaryAddressLine2: '',
+        temporaryThromde: '',
+        temporaryDzongkhag: '',
+        temporaryCountry: 'Bhutan',
+        temporaryPostalCode: '',
+        temporaryProofDocumentType: '',
         country: 'Bhutan',
         organization: this.selectedOrgId,
         educationLevel: '',
@@ -1577,37 +2017,71 @@ export class AddEmpComponent implements OnInit {
     return error.message || 'An unknown error occurred';
   }
 
-  filterDzongkhags(value: string): void {
+  filterPermanentDzongkhags(value: string): void {
     if (value) {
-      this.filteredDzongkhags = this.dzongkhags.filter(dzongkhag =>
+      this.filteredPermanentDzongkhags = this.dzongkhags.filter(dzongkhag =>
         dzongkhag.toLowerCase().includes(value.toLowerCase())
       );
-      this.showDzongkhagDropdown = this.filteredDzongkhags.length > 0;
+      this.showPermanentDzongkhagDropdown = this.filteredPermanentDzongkhags.length > 0;
     } else {
-      this.filteredDzongkhags = [...this.dzongkhags];
-      this.showDzongkhagDropdown = true;
+      this.filteredPermanentDzongkhags = [...this.dzongkhags];
+      this.showPermanentDzongkhagDropdown = true;
     }
-    this.cdr.markForCheck(); // Mark for check after filtering dzongkhags
+    this.cdr.markForCheck();
   }
 
-  selectDzongkhag(dzongkhag: string): void {
-    this.employeeForm.get('dzongkhag')?.setValue(dzongkhag);
-    this.showDzongkhagDropdown = false;
-    this.cdr.markForCheck(); // Mark for check after selecting dzongkhag
+  selectPermanentDzongkhag(dzongkhag: string): void {
+    this.employeeForm.get('permanentDzongkhag')?.setValue(dzongkhag);
+    this.showPermanentDzongkhagDropdown = false;
+    this.cdr.markForCheck();
   }
 
-  onDzongkhagInputFocus(): void {
+  onPermanentDzongkhagInputFocus(): void {
     if (!this.isSweetAlertActive) {
-    this.filterDzongkhags(this.employeeForm.get('dzongkhag')?.value || '');
-    this.showDzongkhagDropdown = true;
-    this.cdr.markForCheck(); // Mark for check on focus
+      this.filterPermanentDzongkhags(this.employeeForm.get('permanentDzongkhag')?.value || '');
+      this.showPermanentDzongkhagDropdown = true;
+      this.cdr.markForCheck();
     }
   }
 
-  onDzongkhagInputBlur(): void {
+  onPermanentDzongkhagInputBlur(): void {
     setTimeout(() => {
-      this.showDzongkhagDropdown = false;
-      this.cdr.markForCheck(); // Mark for check after blur
+      this.showPermanentDzongkhagDropdown = false;
+      this.cdr.markForCheck();
+    }, 150);
+  }
+
+  filterTemporaryDzongkhags(value: string): void {
+    if (value) {
+      this.filteredTemporaryDzongkhags = this.dzongkhags.filter(dzongkhag =>
+        dzongkhag.toLowerCase().includes(value.toLowerCase())
+      );
+      this.showTemporaryDzongkhagDropdown = this.filteredTemporaryDzongkhags.length > 0;
+    } else {
+      this.filteredTemporaryDzongkhags = [...this.dzongkhags];
+      this.showTemporaryDzongkhagDropdown = true;
+    }
+    this.cdr.markForCheck();
+  }
+
+  selectTemporaryDzongkhag(dzongkhag: string): void {
+    this.employeeForm.get('temporaryDzongkhag')?.setValue(dzongkhag);
+    this.showTemporaryDzongkhagDropdown = false;
+    this.cdr.markForCheck();
+  }
+
+  onTemporaryDzongkhagInputFocus(): void {
+    if (!this.isSweetAlertActive) {
+      this.filterTemporaryDzongkhags(this.employeeForm.get('temporaryDzongkhag')?.value || '');
+      this.showTemporaryDzongkhagDropdown = true;
+      this.cdr.markForCheck();
+    }
+  }
+
+  onTemporaryDzongkhagInputBlur(): void {
+    setTimeout(() => {
+      this.showTemporaryDzongkhagDropdown = false;
+      this.cdr.markForCheck();
     }, 150);
   }
 }

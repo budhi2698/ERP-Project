@@ -228,6 +228,7 @@
             <label class="form-label">
               <i class="fas fa-heart label-icon"></i>
               Marital Status
+              <span class="required">*</span>
             </label>
             <div class="input-container">
               <select class="form-select" formControlName="maritalStatus">
@@ -601,7 +602,7 @@
           <h4>Contact Types</h4>
         </div>
 
-        <div class="form-grid">
+        <div class="form-grid contact-fields-grid">
           <!-- Primary Email -->
           <div class="form-group">
             <label class="form-label" for="emailPrimary">
@@ -675,110 +676,195 @@
           <i class="fas fa-map-marker-alt card-icon"></i>
           <h3>Address Information</h3>
         </div>
-
-        <div class="form-grid">
-          <div class="form-group">
-            <label class="form-label">
-              <i class="fas fa-home label-icon"></i>
-              Address Type
-              <span class="required">*</span>
-            </label>
-            <div class="input-container">
-              <select class="form-select" formControlName="addressType">
-                <option value="Permanent">Permanent</option>
-                <option value="Temporary">Temporary</option>
-                <option value="Correspondence">Correspondence</option>
-              </select>
-              <i class="fas fa-chevron-down select-arrow"></i>
+        <div class="address-sections-container">
+          <div class="form-card">
+            <div class="card-header">
+              <i class="fas fa-home card-icon"></i>
+              <h3>Permanent Address</h3>
             </div>
-          </div>
-
-          <div class="form-group" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese' && !isSweetAlertActive && !showUserCreationModal">
-            <label class="form-label">
-              <i class="fas fa-city label-icon"></i>
-              Dzongkhag
-              <span class="required">*</span>
-            </label>
-            <div class="input-container">
-              <div class="searchable-dropdown">
-                <div class="search-input-container">
-                  <input type="text" class="form-input" formControlName="dzongkhag" placeholder="Search Dzongkhag..."
-                    (input)="filterDzongkhags($event.target?.value)" (focus)="onDzongkhagInputFocus()"
-                    (blur)="onDzongkhagInputBlur()"
-                    [class.is-invalid]="employeeForm.get('dzongkhag')?.invalid && employeeForm.get('dzongkhag')?.touched">
-                  <i class="fas fa-chevron-down dropdown-arrow"></i>
-                </div>
-                <div class="dropdown-options" *ngIf="showDzongkhagDropdown && filteredDzongkhags.length > 0">
-                  <div *ngFor="let dzongkhag of filteredDzongkhags.slice(0, 5); trackBy: trackByDzongkhag" class="dropdown-option"
-                    (click)="selectDzongkhag(dzongkhag)">
-                    {{ dzongkhag }}
+            <div class="form-grid">
+              <div class="form-group" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese' && !isSweetAlertActive && !showUserCreationModal">
+                <label class="form-label">
+                  <i class="fas fa-city label-icon"></i>
+                  Dzongkhag
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <div class="searchable-dropdown">
+                    <div class="search-input-container">
+                      <input type="text" class="form-input" formControlName="permanentDzongkhag" placeholder="Search Dzongkhag..."
+                        (input)="filterPermanentDzongkhags($event.target?.value)" (focus)="onPermanentDzongkhagInputFocus()"
+                        (blur)="onPermanentDzongkhagInputBlur()"
+                        [class.is-invalid]="employeeForm.get('permanentDzongkhag')?.invalid && employeeForm.get('permanentDzongkhag')?.touched">
+                      <i class="fas fa-chevron-down dropdown-arrow"></i>
+                    </div>
+                    <div class="dropdown-options" *ngIf="showPermanentDzongkhagDropdown && filteredPermanentDzongkhags.length > 0">
+                      <div *ngFor="let dzongkhag of filteredPermanentDzongkhags.slice(0, 5); trackBy: trackByDzongkhag" class="dropdown-option"
+                        (click)="selectPermanentDzongkhag(dzongkhag)">
+                        {{ dzongkhag }}
+                      </div>
+                    </div>
                   </div>
+                </div>
+                <div *ngIf="employeeForm.get('permanentDzongkhag')?.invalid && employeeForm.get('permanentDzongkhag')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Dzongkhag is required
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-map-pin label-icon"></i>
+                  {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Geowg' : 'Address Line 1' }}
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="permanentAddressLine1"
+                    [placeholder]="employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Enter geowg' : 'Enter address line 1'"
+                    [class.is-invalid]="employeeForm.get('permanentAddressLine1')?.invalid && employeeForm.get('permanentAddressLine1')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('permanentAddressLine1')?.valid && employeeForm.get('permanentAddressLine1')?.value"></i>
+                </div>
+                <div *ngIf="employeeForm.get('permanentAddressLine1')?.invalid && employeeForm.get('permanentAddressLine1')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Geowg is required' : 'Address line 1 is
+                  required' }}
+                </div>
+              </div>
+
+              <div class="form-group" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese'">
+                <label class="form-label">
+                  <i class="fas fa-map label-icon"></i>
+                  Village
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="permanentThromde" placeholder="Enter village"
+                    [class.is-invalid]="employeeForm.get('permanentThromde')?.invalid && employeeForm.get('permanentThromde')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('permanentThromde')?.valid && employeeForm.get('permanentThromde')?.value"></i>
+                </div>
+                <div *ngIf="employeeForm.get('permanentThromde')?.invalid && employeeForm.get('permanentThromde')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Village is required
+                </div>
+              </div>
+
+              <div class="form-group" *ngIf="employeeForm.get('nationality')?.value !== 'Bhutanese'">
+                <label class="form-label">
+                  <i class="fas fa-map-pin label-icon"></i>
+                  Address Line 2
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="permanentAddressLine2" placeholder="Enter address line 2"
+                    [class.is-invalid]="employeeForm.get('permanentAddressLine2')?.invalid && employeeForm.get('permanentAddressLine2')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('permanentAddressLine2')?.valid && employeeForm.get('permanentAddressLine2')?.value"></i>
+                </div>
+                <div *ngIf="employeeForm.get('permanentAddressLine2')?.invalid && employeeForm.get('permanentAddressLine2')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Address line 2 is required
                 </div>
               </div>
             </div>
-            <div *ngIf="employeeForm.get('dzongkhag')?.invalid && employeeForm.get('dzongkhag')?.touched"
-              class="error-message">
-              <i class="fas fa-exclamation-circle error-icon"></i>
-              Dzongkhag is required
-            </div>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">
-              <i class="fas fa-map-pin label-icon"></i>
-              {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Geowg' : 'Address Line 1' }}
-              <span class="required">*</span>
-            </label>
-            <div class="input-container">
-              <input type="text" class="form-input" formControlName="addressLine1"
-                [placeholder]="employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Enter geowg' : 'Enter address line 1'"
-                [class.is-invalid]="employeeForm.get('addressLine1')?.invalid && employeeForm.get('addressLine1')?.touched">
-              <i class="fas fa-check-circle input-suffix-icon"
-                *ngIf="employeeForm.get('addressLine1')?.valid && employeeForm.get('addressLine1')?.value"></i>
+          <div class="form-card">
+            <div class="card-header">
+              <i class="fas fa-compass card-icon"></i>
+              <h3>Temporary Address</h3>
             </div>
-            <div *ngIf="employeeForm.get('addressLine1')?.invalid && employeeForm.get('addressLine1')?.touched"
-              class="error-message">
-              <i class="fas fa-exclamation-circle error-icon"></i>
-              {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Geowg is required' : 'Address line 1 is
-              required' }}
-            </div>
-          </div>
+            <div class="form-grid">
+              <div class="form-group" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese' && !isSweetAlertActive && !showUserCreationModal">
+                <label class="form-label">
+                  <i class="fas fa-city label-icon"></i>
+                  Dzongkhag
+                </label>
+                <div class="input-container">
+                  <div class="searchable-dropdown">
+                    <div class="search-input-container">
+                      <input type="text" class="form-input" formControlName="temporaryDzongkhag" placeholder="Search Dzongkhag..."
+                        (input)="filterTemporaryDzongkhags($event.target?.value)" (focus)="onTemporaryDzongkhagInputFocus()"
+                        (blur)="onTemporaryDzongkhagInputBlur()"
+                        [class.is-invalid]="employeeForm.get('temporaryDzongkhag')?.invalid && employeeForm.get('temporaryDzongkhag')?.touched">
+                      <i class="fas fa-chevron-down dropdown-arrow"></i>
+                    </div>
+                    <div class="dropdown-options" *ngIf="showTemporaryDzongkhagDropdown && filteredTemporaryDzongkhags.length > 0">
+                      <div *ngFor="let dzongkhag of filteredTemporaryDzongkhags.slice(0, 5); trackBy: trackByDzongkhag" class="dropdown-option"
+                        (click)="selectTemporaryDzongkhag(dzongkhag)">
+                        {{ dzongkhag }}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div *ngIf="employeeForm.get('temporaryDzongkhag')?.invalid && employeeForm.get('temporaryDzongkhag')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Dzongkhag is required
+                </div>
+              </div>
 
-          <div class="form-group" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese'">
-            <label class="form-label">
-              <i class="fas fa-map label-icon"></i>
-              Village
-              <span class="required">*</span>
-            </label>
-            <div class="input-container">
-              <input type="text" class="form-input" formControlName="thromde" placeholder="Enter village"
-                [class.is-invalid]="employeeForm.get('thromde')?.invalid && employeeForm.get('thromde')?.touched">
-              <i class="fas fa-check-circle input-suffix-icon"
-                *ngIf="employeeForm.get('thromde')?.valid && employeeForm.get('thromde')?.value"></i>
-            </div>
-            <div *ngIf="employeeForm.get('thromde')?.invalid && employeeForm.get('thromde')?.touched"
-              class="error-message">
-              <i class="fas fa-exclamation-circle error-icon"></i>
-              Village is required
-            </div>
-          </div>
+              <div class="form-group">
+                <label class="form-label">
+                  <i class="fas fa-map-pin label-icon"></i>
+                  {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Geowg' : 'Address Line 1' }}
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="temporaryAddressLine1"
+                    [placeholder]="employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Enter geowg' : 'Enter address line 1'"
+                    [class.is-invalid]="employeeForm.get('temporaryAddressLine1')?.invalid && employeeForm.get('temporaryAddressLine1')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('temporaryAddressLine1')?.valid && employeeForm.get('temporaryAddressLine1')?.value"></i>
+                </div>
+                <div *ngIf="employeeForm.get('temporaryAddressLine1')?.invalid && employeeForm.get('temporaryAddressLine1')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  {{ employeeForm.get('nationality')?.value === 'Bhutanese' ? 'Geowg is required' : 'Address line 1 is
+                  required' }}
+                </div>
+              </div>
 
-          <div class="form-group" *ngIf="employeeForm.get('nationality')?.value !== 'Bhutanese'">
-            <label class="form-label">
-              <i class="fas fa-map-pin label-icon"></i>
-              Address Line 2
-              <span class="required">*</span>
-            </label>
-            <div class="input-container">
-              <input type="text" class="form-input" formControlName="addressLine2" placeholder="Enter address line 2"
-                [class.is-invalid]="employeeForm.get('addressLine2')?.invalid && employeeForm.get('addressLine2')?.touched">
-              <i class="fas fa-check-circle input-suffix-icon"
-                *ngIf="employeeForm.get('addressLine2')?.valid && employeeForm.get('addressLine2')?.value"></i>
-            </div>
-            <div *ngIf="employeeForm.get('addressLine2')?.invalid && employeeForm.get('addressLine2')?.touched"
-              class="error-message">
-              <i class="fas fa-exclamation-circle error-icon"></i>
-              Address line 2 is required
+              <div class="form-group" *ngIf="employeeForm.get('nationality')?.value === 'Bhutanese'">
+                <label class="form-label">
+                  <i class="fas fa-map label-icon"></i>
+                  Village
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="temporaryThromde" placeholder="Enter village"
+                    [class.is-invalid]="employeeForm.get('temporaryThromde')?.invalid && employeeForm.get('temporaryThromde')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('temporaryThromde')?.valid && employeeForm.get('temporaryThromde')?.value"></i>
+                </div>
+                <div *ngIf="employeeForm.get('temporaryThromde')?.invalid && employeeForm.get('temporaryThromde')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Village is required
+                </div>
+              </div>
+
+              <div class="form-group" *ngIf="employeeForm.get('nationality')?.value !== 'Bhutanese'">
+                <label class="form-label">
+                  <i class="fas fa-map-pin label-icon"></i>
+                  Address Line 2
+                  <span class="required">*</span>
+                </label>
+                <div class="input-container">
+                  <input type="text" class="form-input" formControlName="temporaryAddressLine2" placeholder="Enter address line 2"
+                    [class.is-invalid]="employeeForm.get('temporaryAddressLine2')?.invalid && employeeForm.get('temporaryAddressLine2')?.touched">
+                  <i class="fas fa-check-circle input-suffix-icon"
+                    *ngIf="employeeForm.get('temporaryAddressLine2')?.valid && employeeForm.get('temporaryAddressLine2')?.value"></i>
+                </div>
+                <div *ngIf="employeeForm.get('temporaryAddressLine2')?.invalid && employeeForm.get('temporaryAddressLine2')?.touched"
+                  class="error-message">
+                  <i class="fas fa-exclamation-circle error-icon"></i>
+                  Address line 2 is required
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1000,7 +1086,149 @@
             </div>
           </div>
         </div>
+         <!-- Gross Salary Input -->
+    <div class="form-group">
+      <label class="form-label">
+        <i class="fas fa-money-bill-wave label-icon"></i>
+        Gross Salary
+        <span class="required">*</span>
+      </label>
+      <div class="input-container">
+        <input type="number" class="form-input" formControlName="grossSalary" 
+               placeholder="Enter gross salary" min="0" step="0.01"
+               (blur)="onGrossSalaryChange()">
+        <i class="fas fa-check-circle input-suffix-icon"
+           *ngIf="employeeForm.get('grossSalary')?.valid && employeeForm.get('grossSalary')?.value"></i>
       </div>
+      <div *ngIf="employeeForm.get('grossSalary')?.invalid && employeeForm.get('grossSalary')?.touched"
+           class="error-message">
+        <i class="fas fa-exclamation-circle error-icon"></i>
+        Gross salary is required and must be a positive number.
+      </div>
+    </div>
+  </div>
+
+  <!-- Salary Structure Preview -->
+ <!-- Salary Structure Preview -->
+<div class="section-divider" *ngIf="salaryComponents.length > 0">
+  <i class="fas fa-calculator section-icon"></i>
+  <h4>Salary Structure Breakdown</h4>
+  <span class="gross-salary-label">Based on Gross Salary: {{employeeForm.get('grossSalary')?.value | currency:'Nu. '}}</span>
+</div>
+
+<div class="salary-preview" *ngIf="salaryComponents.length > 0">
+  <div class="salary-components-grid">
+    <div class="salary-component-header">
+      <span>Component</span>
+      <span>Calculation</span>
+      <span>Amount (Nu.)</span>
+    </div>
+    
+    <!-- Earnings Section -->
+    <div class="component-section-header">
+      <i class="fas fa-arrow-up earnings-icon"></i>
+      <span>Earnings</span>
+    </div>
+    
+    <div *ngFor="let component of salaryComponents | filterByType:'Earning'" 
+         class="salary-component component-earning">
+      
+      <span class="component-name">
+        <i class="fas fa-plus-circle earning-icon"></i>
+        {{component.componentName}}
+        <span class="component-code">({{component.componentCode}})</span>
+      </span>
+      
+      <span class="component-calculation">
+        <span *ngIf="component.calculationBasis === 'Formula' && component.calculationFormula">
+          {{component.calculationFormula}}
+        </span>
+        <span *ngIf="component.calculationBasis === 'Percentage'">
+          {{component.percentage}}% of Gross
+        </span>
+        <span *ngIf="component.calculationBasis === 'Fixed' && component.fixedValue">
+          Fixed Amount
+        </span>
+        <span *ngIf="component.calculationBasis === 'Fixed' && !component.fixedValue">
+          Manual Entry
+        </span>
+      </span>
+      
+      <span class="component-value" *ngIf="!component.isEditable">
+        {{component.calculatedValue | currency:'':'':'1.2-2'}}
+      </span>
+      
+      <div class="input-container" *ngIf="component.isEditable">
+        <input type="number" class="form-input" 
+               [(ngModel)]="component.calculatedValue"
+               [ngModelOptions]="{standalone: true}"
+               (change)="onComponentValueChange()"
+               min="0" step="0.01"
+               placeholder="Enter amount">
+      </div>
+    </div>
+    
+    <!-- Deductions Section -->
+    <div class="component-section-header">
+      <i class="fas fa-arrow-down deduction-icon"></i>
+      <span>Deductions</span>
+    </div>
+    
+    <div *ngFor="let component of salaryComponents | filterByType:'Deduction'" 
+         class="salary-component component-deduction">
+      
+      <span class="component-name">
+        <i class="fas fa-minus-circle deduction-icon"></i>
+        {{component.componentName}}
+        <span class="component-code">({{component.componentCode}})</span>
+      </span>
+      
+      <span class="component-calculation">
+        <span *ngIf="component.calculationBasis === 'Formula' && component.calculationFormula">
+          {{component.calculationFormula}}
+        </span>
+        <span *ngIf="component.calculationBasis === 'Percentage'">
+          {{component.percentage}}% of Gross
+        </span>
+        <span *ngIf="component.calculationBasis === 'Fixed' && component.fixedValue">
+          Fixed Amount
+        </span>
+        <span *ngIf="component.calculationBasis === 'Fixed' && !component.fixedValue">
+          Manual Entry
+        </span>
+      </span>
+      
+      <span class="component-value" *ngIf="!component.isEditable">
+        -{{component.calculatedValue | currency:'':'':'1.2-2'}}
+      </span>
+      
+      <div class="input-container" *ngIf="component.isEditable">
+        <input type="number" class="form-input" 
+               [(ngModel)]="component.calculatedValue"
+               [ngModelOptions]="{standalone: true}"
+               (change)="onComponentValueChange()"
+               min="0" step="0.01"
+               placeholder="Enter amount">
+      </div>
+    </div>
+    
+  </div>
+</div>
+
+  <!-- Commit Button -->
+  <div class="commit-button-container" *ngIf="salaryComponents.length > 0">
+    <button type="button" class="btn btn-primary" (click)="commitSalaryStructure()" 
+            [disabled]="isCommittingSalary">
+      <span *ngIf="!isCommittingSalary" class="btn-content">
+        <i class="fas fa-check-circle"></i>
+        Commit Salary Structure
+      </span>
+      <span *ngIf="isCommittingSalary" class="btn-content">
+        <i class="fas fa-spinner spinning"></i>
+        Committing...
+      </span>
+    </button>
+  </div>
 
       <!-- Employment History Tab -->
       <div *ngIf="isTabActive('previous-employment')" class="form-card">
@@ -1118,6 +1346,7 @@
         <i class="fas fa-undo"></i>
         Reset Form
       </button>
+      
 
       <button type="button" class="btn btn-secondary" (click)="goBack()" [disabled]="isSaving">
         <i class="fas fa-arrow-left"></i>
@@ -1280,7 +1509,7 @@
 <!-- Profile Upload Modal -->
 <div class="modal-overlay" [class.show]="showProfileUploadModal" *ngIf="showProfileUploadModal">
   <div class="modal-container">
-    <div class="modal-header">
+    <div class="modal-header primary">
       <div class="modal-header-content">
         <div class="modal-icon primary">
           <i class="fas fa-camera"></i>
