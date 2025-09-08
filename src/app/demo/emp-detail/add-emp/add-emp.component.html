@@ -64,6 +64,13 @@
           </div>
           <span class="tab-label">Employment History</span>
         </div>
+
+        <div class="tab-item" [class.active]="isTabActive('salary')" (click)="selectTab('salary')">
+  <div class="tab-icon">
+    <i class="fas fa-money-bill-wave"></i>
+  </div>
+  <span class="tab-label">Salary Information</span>
+</div>
       </div>
     </div>
 
@@ -1086,149 +1093,6 @@
             </div>
           </div>
         </div>
-         <!-- Gross Salary Input -->
-    <div class="form-group">
-      <label class="form-label">
-        <i class="fas fa-money-bill-wave label-icon"></i>
-        Gross Salary
-        <span class="required">*</span>
-      </label>
-      <div class="input-container">
-        <input type="number" class="form-input" formControlName="grossSalary" 
-               placeholder="Enter gross salary" min="0" step="0.01"
-               (blur)="onGrossSalaryChange()">
-        <i class="fas fa-check-circle input-suffix-icon"
-           *ngIf="employeeForm.get('grossSalary')?.valid && employeeForm.get('grossSalary')?.value"></i>
-      </div>
-      <div *ngIf="employeeForm.get('grossSalary')?.invalid && employeeForm.get('grossSalary')?.touched"
-           class="error-message">
-        <i class="fas fa-exclamation-circle error-icon"></i>
-        Gross salary is required and must be a positive number.
-      </div>
-    </div>
-  </div>
-
-  <!-- Salary Structure Preview -->
- <!-- Salary Structure Preview -->
-<div class="section-divider" *ngIf="salaryComponents.length > 0">
-  <i class="fas fa-calculator section-icon"></i>
-  <h4>Salary Structure Breakdown</h4>
-  <span class="gross-salary-label">Based on Gross Salary: {{employeeForm.get('grossSalary')?.value | currency:'Nu. '}}</span>
-</div>
-
-<div class="salary-preview" *ngIf="salaryComponents.length > 0">
-  <div class="salary-components-grid">
-    <div class="salary-component-header">
-      <span>Component</span>
-      <span>Calculation</span>
-      <span>Amount (Nu.)</span>
-    </div>
-    
-    <!-- Earnings Section -->
-    <div class="component-section-header">
-      <i class="fas fa-arrow-up earnings-icon"></i>
-      <span>Earnings</span>
-    </div>
-    
-    <div *ngFor="let component of salaryComponents | filterByType:'Earning'" 
-         class="salary-component component-earning">
-      
-      <span class="component-name">
-        <i class="fas fa-plus-circle earning-icon"></i>
-        {{component.componentName}}
-        <span class="component-code">({{component.componentCode}})</span>
-      </span>
-      
-      <span class="component-calculation">
-        <span *ngIf="component.calculationBasis === 'Formula' && component.calculationFormula">
-          {{component.calculationFormula}}
-        </span>
-        <span *ngIf="component.calculationBasis === 'Percentage'">
-          {{component.percentage}}% of Gross
-        </span>
-        <span *ngIf="component.calculationBasis === 'Fixed' && component.fixedValue">
-          Fixed Amount
-        </span>
-        <span *ngIf="component.calculationBasis === 'Fixed' && !component.fixedValue">
-          Manual Entry
-        </span>
-      </span>
-      
-      <span class="component-value" *ngIf="!component.isEditable">
-        {{component.calculatedValue | currency:'':'':'1.2-2'}}
-      </span>
-      
-      <div class="input-container" *ngIf="component.isEditable">
-        <input type="number" class="form-input" 
-               [(ngModel)]="component.calculatedValue"
-               [ngModelOptions]="{standalone: true}"
-               (change)="onComponentValueChange()"
-               min="0" step="0.01"
-               placeholder="Enter amount">
-      </div>
-    </div>
-    
-    <!-- Deductions Section -->
-    <div class="component-section-header">
-      <i class="fas fa-arrow-down deduction-icon"></i>
-      <span>Deductions</span>
-    </div>
-    
-    <div *ngFor="let component of salaryComponents | filterByType:'Deduction'" 
-         class="salary-component component-deduction">
-      
-      <span class="component-name">
-        <i class="fas fa-minus-circle deduction-icon"></i>
-        {{component.componentName}}
-        <span class="component-code">({{component.componentCode}})</span>
-      </span>
-      
-      <span class="component-calculation">
-        <span *ngIf="component.calculationBasis === 'Formula' && component.calculationFormula">
-          {{component.calculationFormula}}
-        </span>
-        <span *ngIf="component.calculationBasis === 'Percentage'">
-          {{component.percentage}}% of Gross
-        </span>
-        <span *ngIf="component.calculationBasis === 'Fixed' && component.fixedValue">
-          Fixed Amount
-        </span>
-        <span *ngIf="component.calculationBasis === 'Fixed' && !component.fixedValue">
-          Manual Entry
-        </span>
-      </span>
-      
-      <span class="component-value" *ngIf="!component.isEditable">
-        -{{component.calculatedValue | currency:'':'':'1.2-2'}}
-      </span>
-      
-      <div class="input-container" *ngIf="component.isEditable">
-        <input type="number" class="form-input" 
-               [(ngModel)]="component.calculatedValue"
-               [ngModelOptions]="{standalone: true}"
-               (change)="onComponentValueChange()"
-               min="0" step="0.01"
-               placeholder="Enter amount">
-      </div>
-    </div>
-    
-  </div>
-</div>
-
-  <!-- Commit Button -->
-  <div class="commit-button-container" *ngIf="salaryComponents.length > 0">
-    <button type="button" class="btn btn-primary" (click)="commitSalaryStructure()" 
-            [disabled]="isCommittingSalary">
-      <span *ngIf="!isCommittingSalary" class="btn-content">
-        <i class="fas fa-check-circle"></i>
-        Commit Salary Structure
-      </span>
-      <span *ngIf="isCommittingSalary" class="btn-content">
-        <i class="fas fa-spinner spinning"></i>
-        Committing...
-      </span>
-    </button>
-  </div>
 
       <!-- Employment History Tab -->
       <div *ngIf="isTabActive('previous-employment')" class="form-card">
@@ -1339,7 +1203,332 @@
         </div>
       </div>-->
     </div>
+<!-- Salary Information Tab -->
+<div *ngIf="isTabActive('salary')" class="form-card">
+  <div class="card-header">
+    <i class="fas fa-money-bill-wave card-icon"></i>
+    <h3>Salary Information</h3>
+  </div>
 
+  <!-- Gross Salary Input -->
+  <div class="form-group">
+    <label class="form-label">
+      <i class="fas fa-money-bill-wave label-icon"></i>
+      Gross Salary
+      <span class="required">*</span>
+    </label>
+    <div class="input-container">
+      <input type="number" class="form-input" formControlName="grossSalary" 
+             placeholder="Enter gross salary" min="0" step="0.01"
+             (blur)="onGrossSalaryChange()">
+      <i class="fas fa-check-circle input-suffix-icon"
+         *ngIf="employeeForm.get('grossSalary')?.valid && employeeForm.get('grossSalary')?.value"></i>
+    </div>
+    <div *ngIf="employeeForm.get('grossSalary')?.invalid && employeeForm.get('grossSalary')?.touched"
+         class="error-message">
+      <i class="fas fa-exclamation-circle error-icon"></i>
+      Gross salary is required and must be a positive number.
+    </div>
+  </div>
+
+  <!-- Salary Structure Preview -->
+  <div class="section-divider" *ngIf="salaryComponents.length > 0">
+    <i class="fas fa-calculator section-icon"></i>
+    <h4>Salary Structure Breakdown</h4>
+    <span class="gross-salary-label">Based on Gross Salary: {{employeeForm.get('grossSalary')?.value | currency:'Nu. '}}</span>
+  </div>
+
+  <div class="salary-preview" *ngIf="salaryComponents.length > 0">
+    <!-- Salary Structure Preview -->
+<div class="section-divider" *ngIf="salaryComponents.length > 0">
+  <i class="fas fa-calculator section-icon"></i>
+  <h4>Salary Structure Breakdown</h4>
+  <span class="gross-salary-label">Based on Gross Salary: {{employeeForm.get('grossSalary')?.value | currency:'Nu. '}}</span>
+</div>
+
+<div class="salary-preview" *ngIf="salaryComponents.length > 0">
+  <div class="salary-components-grid">
+    <div class="salary-component-header">
+      <span>Component</span>
+      <span>Calculation</span>
+      <span>Amount (Nu.)</span>
+    </div>
+    
+    <!-- Earnings Section -->
+    <div class="component-section-header">
+      <i class="fas fa-arrow-up earnings-icon"></i>
+      <span>Earnings</span>
+    </div>
+    
+    <div *ngFor="let component of salaryComponents | filterByType:'Earning'" 
+         class="salary-component component-earning">
+      
+      <span class="component-name">
+        <i class="fas fa-plus-circle earning-icon"></i>
+        {{component.componentName}}
+        <span class="component-code">({{component.componentCode}})</span>
+      </span>
+      
+      <span class="component-calculation">
+        <!-- Default calculation display -->
+        <span *ngIf="!component.isCustomizing" class="calculation-display">
+          <span *ngIf="component.calculationBasis === 'Formula' && component.calculationFormula">
+            {{component.calculationFormula}}
+          </span>
+          <span *ngIf="component.calculationBasis === 'Percentage'">
+            {{component.percentage}}% of Gross
+          </span>
+          <span *ngIf="component.calculationBasis === 'Fixed' && component.fixedValue">
+            Fixed Amount
+          </span>
+          <span *ngIf="component.calculationBasis === 'Fixed' && !component.fixedValue">
+            Manual Entry
+          </span>
+          <span *ngIf="component.calculationBasis === 'Custom' && component.customFormula">
+            {{component.customFormula}}
+          </span>
+          
+          <!-- Customize button -->
+          <button class="btn-customize" (click)="enableCustomization(component)" 
+                  *ngIf="component.calculationBasis !== 'Fixed' || !component.fixedValue">
+            <i class="fas fa-edit"></i> Customize
+          </button>
+        </span>
+        
+        <!-- Custom formula builder -->
+        <div *ngIf="component.isCustomizing" class="formula-builder">
+          <div class="formula-elements">
+            <span *ngFor="let element of component.formulaElements; let i = index" 
+                  class="formula-element" [ngClass]="element.type">
+              {{element.displayValue}}
+              <button class="btn-remove-element" (click)="removeFormulaElement(component, i)">
+                <i class="fas fa-times"></i>
+              </button>
+            </span>
+            <span *ngIf="component.formulaElements.length === 0" class="formula-placeholder">
+              Build your formula by adding elements below
+            </span>
+          </div>
+          
+          <div class="formula-controls">
+            <!-- Component selector -->
+            <select class="formula-dropdown" #componentSelect 
+                    (change)="addFormulaElement(component, 'component', componentSelect.value); componentSelect.value=''">
+              <option value="">Select Component</option>
+              <option *ngFor="let comp of salaryComponents" [value]="comp.componentCode">
+                {{comp.componentName}} ({{comp.componentCode}})
+              </option>
+              <option value="GROSS">Gross Salary</option>
+            </select>
+            
+            <!-- Operator selector -->
+            <select class="formula-dropdown" #operatorSelect 
+                    (change)="addFormulaElement(component, 'operator', operatorSelect.value); operatorSelect.value=''">
+              <option value="">Select Operator</option>
+              <option value="+">+ (Add)</option>
+              <option value="-">- (Subtract)</option>
+              <option value="*">* (Multiply)</option>
+              <option value="/">/ (Divide)</option>
+            </select>
+            
+            <!-- Percentage input -->
+            <div class="percentage-input">
+              <input type="number" #percentInput placeholder="%" min="0" max="100" step="0.01">
+              <button (click)="addFormulaElement(component, 'percentage', percentInput.value); percentInput.value=''">
+                Add %
+              </button>
+            </div>
+            
+            <!-- Numeric value input -->
+            <div class="value-input">
+              <input type="number" #valueInput placeholder="Value" min="0" step="0.01">
+              <button (click)="addFormulaElement(component, 'value', valueInput.value); valueInput.value=''">
+                Add Value
+              </button>
+            </div>
+          </div>
+          
+          <div class="formula-actions">
+            <button class="btn-save-formula" (click)="saveCustomFormula(component)" 
+                    [disabled]="!component.formulaElements || component.formulaElements.length === 0">
+              <i class="fas fa-check"></i> Save Formula
+            </button>
+            <button class="btn-cancel-formula" (click)="cancelCustomization(component)">
+              <i class="fas fa-times"></i> Cancel
+            </button>
+          </div>
+        </div>
+      </span>
+      
+      <span class="component-value" *ngIf="!component.isEditable">
+        {{component.calculatedValue | currency:'':'':'1.2-2'}}
+      </span>
+      
+      <div class="input-container" *ngIf="component.isEditable">
+        <input type="number" class="form-input" 
+               [(ngModel)]="component.calculatedValue"
+               [ngModelOptions]="{standalone: true}"
+               (change)="onComponentValueChange()"
+               min="0" step="0.01"
+               placeholder="Enter amount">
+      </div>
+    </div>
+    
+    <!-- Deductions Section -->
+    <div class="component-section-header">
+      <i class="fas fa-arrow-down deduction-icon"></i>
+      <span>Deductions</span>
+    </div>
+    
+    <div *ngFor="let component of salaryComponents | filterByType:'Deduction'" 
+         class="salary-component component-deduction">
+      
+      <span class="component-name">
+        <i class="fas fa-minus-circle deduction-icon"></i>
+        {{component.componentName}}
+        <span class="component-code">({{component.componentCode}})</span>
+      </span>
+      
+      <span class="component-calculation">
+        <!-- Default calculation display -->
+        <span *ngIf="!component.isCustomizing" class="calculation-display">
+          <span *ngIf="component.calculationBasis === 'Formula' && component.calculationFormula">
+            {{component.calculationFormula}}
+          </span>
+          <span *ngIf="component.calculationBasis === 'Percentage'">
+            {{component.percentage}}% of Gross
+          </span>
+          <span *ngIf="component.calculationBasis === 'Fixed' && component.fixedValue">
+            Fixed Amount
+          </span>
+          <span *ngIf="component.calculationBasis === 'Fixed' && !component.fixedValue">
+            Manual Entry
+          </span>
+          <span *ngIf="component.calculationBasis === 'Custom' && component.customFormula">
+            {{component.customFormula}}
+          </span>
+          
+          <!-- Customize button -->
+          <button class="btn-customize" (click)="enableCustomization(component)" 
+                  *ngIf="component.calculationBasis !== 'Fixed' || !component.fixedValue">
+            <i class="fas fa-edit"></i> Customize
+          </button>
+        </span>
+        
+        <!-- Custom formula builder -->
+        <div *ngIf="component.isCustomizing" class="formula-builder">
+          <div class="formula-elements">
+            <span *ngFor="let element of component.formulaElements; let i = index" 
+                  class="formula-element" [ngClass]="element.type">
+              {{element.displayValue}}
+              <button class="btn-remove-element" (click)="removeFormulaElement(component, i)">
+                <i class="fas fa-times"></i>
+              </button>
+            </span>
+            <span *ngIf="component.formulaElements.length === 0" class="formula-placeholder">
+              Build your formula by adding elements below
+            </span>
+          </div>
+          
+          <div class="formula-controls">
+            <!-- Component selector -->
+            <select class="formula-dropdown" #componentSelect 
+                    (change)="addFormulaElement(component, 'component', componentSelect.value); componentSelect.value=''">
+              <option value="">Select Component</option>
+              <option *ngFor="let comp of salaryComponents" [value]="comp.componentCode">
+                {{comp.componentName}} ({{comp.componentCode}})
+              </option>
+              <option value="GROSS">Gross Salary</option>
+            </select>
+            
+            <!-- Operator selector -->
+            <select class="formula-dropdown" #operatorSelect 
+                    (change)="addFormulaElement(component, 'operator', operatorSelect.value); operatorSelect.value=''">
+              <option value="">Select Operator</option>
+              <option value="+">+ (Add)</option>
+              <option value="-">- (Subtract)</option>
+              <option value="*">* (Multiply)</option>
+              <option value="/">/ (Divide)</option>
+            </select>
+            
+            <!-- Percentage input -->
+            <div class="percentage-input">
+              <input type="number" #percentInput placeholder="%" min="0" max="100" step="0.01">
+              <button (click)="addFormulaElement(component, 'percentage', percentInput.value); percentInput.value=''">
+                Add %
+              </button>
+            </div>
+            
+            <!-- Numeric value input -->
+            <div class="value-input">
+              <input type="number" #valueInput placeholder="Value" min="0" step="0.01">
+              <button (click)="addFormulaElement(component, 'value', valueInput.value); valueInput.value=''">
+                Add Value
+              </button>
+            </div>
+          </div>
+          
+          <div class="formula-actions">
+            <button class="btn-save-formula" (click)="saveCustomFormula(component)" 
+                    [disabled]="!component.formulaElements || component.formulaElements.length === 0">
+              <i class="fas fa-check"></i> Save Formula
+            </button>
+            <button class="btn-cancel-formula" (click)="cancelCustomization(component)">
+              <i class="fas fa-times"></i> Cancel
+            </button>
+          </div>
+        </div>
+      </span>
+      
+      <span class="component-value" *ngIf="!component.isEditable">
+        -{{component.calculatedValue | currency:'':'':'1.2-2'}}
+      </span>
+      
+      <div class="input-container" *ngIf="component.isEditable">
+        <input type="number" class="form-input" 
+               [(ngModel)]="component.calculatedValue"
+               [ngModelOptions]="{standalone: true}"
+               (change)="onComponentValueChange()"
+               min="0" step="0.01"
+               placeholder="Enter amount">
+      </div>
+    </div>
+    
+    <!-- Totals Row -->
+    <div class="salary-totals">
+      <span class="total-label">Total Earnings</span>
+      <span class="total-calculation"></span>
+      <span class="total-value">{{calculateTotalEarnings() | currency:'Nu. '}}</span>
+    </div>
+    
+    <div class="salary-totals">
+      <span class="total-label">Total Deductions</span>
+      <span class="total-calculation"></span>
+      <span class="total-value">-{{calculateTotalDeductions() | currency:'Nu. '}}</span>
+    </div>
+    
+    <div class="salary-totals net-salary">
+      <span class="total-label">Net Salary</span>
+      <span class="total-calculation"></span>
+      <span class="total-value">{{calculateNetSalary() | currency:'Nu. '}}</span>
+    </div>
+  </div>
+</div>
+  <!-- Commit Button -->
+  <div class="commit-button-container" *ngIf="salaryComponents.length > 0">
+    <button type="button" class="btn btn-primary" (click)="commitSalaryStructure()" 
+            [disabled]="isCommittingSalary">
+      <span *ngIf="!isCommittingSalary" class="btn-content">
+        <i class="fas fa-check-circle"></i>
+        Commit Salary Structure
+      </span>
+      <span *ngIf="isCommittingSalary" class="btn-content">
+        <i class="fas fa-spinner spinning"></i>
+        Committing...
+      </span>
+    </button>
+  </div>
+  </div>
     <!-- New Footer for Action Buttons -->
     <div class="form-footer-actions">
       <button type="button" class="btn btn-secondary" (click)="resetForm()" [disabled]="isSaving">
@@ -1379,7 +1568,6 @@
         </span>
       </button>
     </div>
-  </form>
 
   <!-- Success Modal -->
   <div class="modal-overlay" [class.show]="showUserCreationModal" *ngIf="showUserCreationModal">

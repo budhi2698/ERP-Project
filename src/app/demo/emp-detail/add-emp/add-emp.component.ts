@@ -43,13 +43,19 @@ interface SalaryStructure {
   maxSalary: number;
   salaryStructures: any[];
 }
+interface FormulaElement {
+  type: 'component' | 'operator' | 'value' | 'percentage';
+  value: string;
+  displayValue: string;
+}
+
 interface SalaryComponent {
   componentId: string;
   orgId: string;
   componentName: string;
   componentCode: string;
   componentType: 'Earning' | 'Deduction';
-  calculationBasis: 'Fixed' | 'Percentage' | 'Formula';
+  calculationBasis: 'Fixed' | 'Percentage' | 'Formula' | 'Custom';
   calculationFormula: string | null;
   fixedValue?: number;
   percentage?: number;
@@ -61,6 +67,10 @@ interface SalaryComponent {
   isDeduction?: boolean;
   isEditable?: boolean;
   calculatedValue?: number;
+  // New properties for customization
+  customFormula?: string;
+  isCustomizing?: boolean;
+  formulaElements?: FormulaElement[];
 }
 interface Branch {
   branchId: string;
@@ -272,6 +282,208 @@ salaryComponentsMaster: any[] = [];
     }
   });
 }
+enableCustomization(component: any): void {
+  // Initialize formula elements if not exists
+  if (!component.formulaElements) {
+    component.formulaElements = [];
+    
+    // Parse existing formula if available
+    if (component.calculationBasis === 'Custom' && component.customFormula) {
+      this.parseExistingFormula(component);
+    } else if (component.calculationBasis === 'Percentage' && component.percentage) {
+      // Convert percentage to formula
+      component.formulaElements.push(
+        { type: 'value', value: 'GROSS', displayValue: 'Gross' },
+        { type: 'operator', value: '*', displayValue: '×' },
+        { type: 'percentage', value: component.percentage.toString(), displayValue: component.percentage + '%' }
+      );
+    } else if (component.calculationBasis === 'Formula' && component.calculationFormula) {
+      // Parse standard formula
+      this.parseStandardFormula(component);
+    }
+  }
+  
+  component.isCustomizing = true;
+  this.cdr.markForCheck();
+}
+parseExistingFormula(component: any): void {
+  // Simple parser for custom formulas
+  const formula = component.customFormula || '';
+  const elements = formula.split(' ');
+  
+  elements.forEach(element => {
+    if (element.trim() === '') return;
+    
+    if (['+', '-', '*', '/'].includes(element)) {
+      component.formulaElements.push({
+        type: 'operator',
+        value: element,
+        displayValue: this.getOperatorDisplay(element)
+      });
+    } else if (element.endsWith('%')) {
+      const percentValue = element.replace('%', '');
+      component.formulaElements.push({
+        type: 'percentage',
+        value: percentValue,
+        displayValue: element
+      });
+    } else if (!isNaN(Number(element))) {
+      component.formulaElements.push({
+        type: 'value',
+        value: element,
+        displayValue: element
+      });
+    } else {
+      // Check if it's a component code or GROSS
+      if (element === 'GROSS') {
+        component.formulaElements.push({
+          type: 'value',
+          value: 'GROSS',
+          displayValue: 'Gross'
+        });
+      } else {
+        const comp = this.salaryComponents.find(c => c.componentCode === element);
+        component.formulaElements.push({
+          type: 'component',
+          value: element,
+          displayValue: comp ? comp.componentName : element
+        });
+      }
+    }
+  });
+}
+
+parseStandardFormula(component: any): void {
+  // This is a placeholder - you would need to implement parsing for your specific formula format
+  // For now, we'll just add the formula as a single element
+  component.formulaElements.push({
+    type: 'value',
+    value: component.calculationFormula || '',
+    displayValue: component.calculationFormula || ''
+  });
+}
+
+getOperatorDisplay(operator: string): string {
+  const operatorMap: {[key: string]: string} = {
+    '+': '+',
+    '-': '-',
+    '*': '×',
+    '/': '÷'
+  };
+  return operatorMap[operator] || operator;
+}
+
+addFormulaElement(component: any, type: string, value: string): void {
+  if (!value || value.trim() === '') return;
+  
+  let displayValue = value;
+  
+  // Format display values
+  if (type === 'operator') {
+    displayValue = this.getOperatorDisplay(value);
+  } else if (type === 'percentage') {
+    displayValue = value + '%';
+  } else if (type === 'component') {
+    if (value === 'GROSS') {
+      displayValue = 'Gross';
+    } else {
+      const comp = this.salaryComponents.find(c => c.componentCode === value);
+      displayValue = comp ? comp.componentName : value;
+    }
+  }
+  
+  component.formulaElements.push({
+    type: type as any,
+    value: value,
+    displayValue: displayValue
+  });
+  
+  this.cdr.markForCheck();
+}
+
+removeFormulaElement(component: any, index: number): void {
+  component.formulaElements.splice(index, 1);
+  this.cdr.markForCheck();
+}
+
+saveCustomFormula(component: any): void {
+  if (!component.formulaElements || component.formulaElements.length === 0) {
+    return;
+  }
+  
+  // Build the formula string
+  let formula = '';
+  component.formulaElements.forEach((element: FormulaElement) => {
+    if (element.type === 'percentage') {
+      formula += element.value + '% ';
+    } else {
+      formula += element.value + ' ';
+    }
+  });
+  
+  component.customFormula = formula.trim();
+  component.calculationBasis = 'Custom';
+  component.isCustomizing = false;
+  
+  // Recalculate the component value
+  this.calculateCustomComponent(component);
+  this.cdr.markForCheck();
+}
+
+cancelCustomization(component: any): void {
+  component.isCustomizing = false;
+  this.cdr.markForCheck();
+}
+
+calculateCustomComponent(component: any): void {
+  if (component.calculationBasis !== 'Custom' || !component.formulaElements) {
+    return;
+  }
+  
+  try {
+    // Build JavaScript expression from formula elements
+    let expression = '';
+    component.formulaElements.forEach((element: FormulaElement) => {
+      if (element.type === 'component') {
+        // Get value from another component
+        const refComponent = this.salaryComponents.find(c => c.componentCode === element.value);
+        if (refComponent) {
+          expression += refComponent.calculatedValue !== undefined ? 
+            (refComponent.calculatedValue || 0).toString() : '0';
+        } else if (element.value === 'GROSS') {
+          // Use gross salary
+          const grossSalary = this.employeeForm.get('grossSalary')?.value || 0;
+          expression += grossSalary.toString();
+        } else {
+          expression += '0';
+        }
+      } else if (element.type === 'value') {
+        if (element.value === 'GROSS') {
+          // Use gross salary
+          const grossSalary = this.employeeForm.get('grossSalary')?.value || 0;
+          expression += grossSalary.toString();
+        } else {
+          // Use numeric value
+          expression += element.value;
+        }
+      } else if (element.type === 'percentage') {
+        // Convert percentage to decimal and multiply by gross salary
+        const grossSalary = this.employeeForm.get('grossSalary')?.value || 0;
+        expression += `(${element.value}/100)*${grossSalary}`;
+      } else if (element.type === 'operator') {
+        expression += element.value;
+      }
+    });
+    
+    // Evaluate the expression
+    const result = this.safeEval(expression);
+    component.calculatedValue = Math.round(result * 100) / 100; // Round to 2 decimal places
+    
+  } catch (error) {
+    console.error('Error calculating custom formula:', error, 'Component:', component.componentName);
+    component.calculatedValue = 0;
+  }
+}
 private loadSalaryComponentsMaster(): void {
   this.isLoadingSalaryComponents = true;
   this.http.get<SalaryComponent[]>(`${environment.payrollApiUrl}/api/salary-components`, this.httpOptions)
@@ -284,10 +496,11 @@ private loadSalaryComponentsMaster(): void {
     )
     .subscribe({
       next: (components) => {
-        // Process components to add isDeduction flag
+        // Clean formulas before storing
         this.salaryComponentsMaster = components.map(component => ({
           ...component,
-          isDeduction: component.componentType === 'Deduction'
+          isDeduction: component.componentType === 'Deduction',
+          calculationFormula: this.cleanFormula(component.calculationFormula || '')
         }));
         this.isLoadingSalaryComponents = false;
         
@@ -306,6 +519,53 @@ private loadSalaryComponentsMaster(): void {
     });
 }
 
+private cleanFormula(formula: string): string {
+  if (!formula) return '';
+  
+  return formula
+    .replace(/\/\*[\s\S]*?\*\//g, '') // Remove block comments
+    .replace(/\/\/.*$/gm, '') // Remove line comments
+    .trim();
+}
+private calculateTotalEarnings(): number {
+  return this.salaryComponents
+    .filter(component => component.componentType === 'Earning')
+    .reduce((total, component) => total + (component.calculatedValue || 0), 0);
+}
+
+private calculateTotalDeductions(): number {
+  return this.salaryComponents
+    .filter(component => component.componentType === 'Deduction')
+    .reduce((total, component) => total + (component.calculatedValue || 0), 0);
+}
+onComponentValueChange(): void {
+  // Recalculate custom formulas first
+  this.salaryComponents
+    .filter(component => component.calculationBasis === 'Custom')
+    .forEach(component => {
+      this.calculateCustomComponent(component);
+    });
+  
+  // Then recalculate any formula-based components that might depend on changed values
+  this.salaryComponents.forEach(component => {
+    if (component.calculationBasis === 'Formula' && component.calculationFormula) {
+      const grossSalary = this.employeeForm.get('grossSalary')?.value;
+      if (grossSalary) {
+        try {
+          component.calculatedValue = this.evaluateSalaryFormula(
+            component.calculationFormula, 
+            grossSalary, 
+            this.salaryComponents
+          );
+        } catch (error) {
+          console.error(`Error re-evaluating formula for ${component.componentName}:`, error);
+        }
+      }
+    }
+  });
+  
+  this.cdr.markForCheck();
+}
 onGrossSalaryChange(): void {
   const grossSalary = this.employeeForm.get('grossSalary')?.value;
   if (grossSalary && this.salaryComponentsMaster.length > 0) {
@@ -325,7 +585,7 @@ private calculateSalaryComponents(grossSalary: number): void {
   // Reset components
   this.salaryComponents = [];
   
-  // First pass: Calculate all basic components
+  // First pass: Initialize all components with default values
   this.salaryComponentsMaster.forEach(component => {
     let componentValue = 0;
     let isEditable = false;
@@ -348,17 +608,13 @@ private calculateSalaryComponents(grossSalary: number): void {
         break;
         
       case 'Formula':
-        // For formula-based components, calculate basic ones first
-        if (component.calculationFormula) {
-          // Calculate BASIC component first (typically a percentage of gross)
-          if (component.componentCode === 'BASIC') {
-            // BASIC is usually 40-60% of gross salary
-            componentValue = grossSalary * 0.45; 
-          } else {
-            // Other formulas will be calculated in second pass
-            componentValue = 0;
-          }
-        }
+        // For formula-based components, we'll calculate in the second pass
+        componentValue = 0;
+        break;
+        
+      case 'Custom':
+        // Custom formulas will be calculated after all other components
+        componentValue = 0;
         break;
     }
     
@@ -366,106 +622,213 @@ private calculateSalaryComponents(grossSalary: number): void {
       ...component,
       calculatedValue: componentValue,
       isDeduction: component.componentType === 'Deduction',
-      isEditable: isEditable
+      isEditable: isEditable,
+      isCustomizing: false,
+      formulaElements: []
     });
   });
   
-  // Second pass: Calculate formula-based components that depend on others
-  this.salaryComponents.forEach(component => {
-    if (component.calculationBasis === 'Formula' && component.calculationFormula && component.componentCode !== 'BASIC') {
-      try {
-        component.calculatedValue = this.evaluateSalaryFormula(
-          component.calculationFormula, 
-          grossSalary, 
-          this.salaryComponents
-        );
-      } catch (error) {
-        console.error(`Error evaluating formula for ${component.componentName}:`, error);
-        component.calculatedValue = 0;
+  // Second pass: Calculate formula-based components
+  let maxIterations = 10; // Prevent infinite loops
+  let hasChanges = true;
+  
+  while (hasChanges && maxIterations > 0) {
+    hasChanges = false;
+    
+    this.salaryComponents.forEach(component => {
+      if (component.calculationBasis === 'Formula' && component.calculationFormula) {
+        try {
+          const newValue = this.evaluateSalaryFormula(
+            component.calculationFormula, 
+            grossSalary, 
+            this.salaryComponents
+          );
+          
+          // Only update if the value changed significantly
+          if (Math.abs(newValue - (component.calculatedValue || 0)) > 0.01) {
+            component.calculatedValue = newValue;
+            hasChanges = true;
+          }
+        } catch (error) {
+          console.error(`Error evaluating formula for ${component.componentName}:`, error);
+          component.calculatedValue = 0;
+        }
       }
-    }
-  });
+    });
+    
+    maxIterations--;
+  }
+  
+  // Third pass: Calculate custom formulas
+  this.salaryComponents
+    .filter(component => component.calculationBasis === 'Custom')
+    .forEach(component => {
+      this.calculateCustomComponent(component);
+    });
   
   this.cdr.markForCheck();
 }
 private evaluateSalaryFormula(formula: string, grossSalary: number, components: any[]): number {
   try {
-    // Create a context with all available values
+    // Clean the formula first - remove comments and sanitize
+    const cleanedFormula = this.cleanFormula(formula);
+    
+    // Handle empty or invalid formulas
+    if (!cleanedFormula || cleanedFormula.trim() === '') {
+      return 0;
+    }
+    
+    // Handle percentage expressions first
+    if (cleanedFormula.includes('%')) {
+      return this.evaluatePercentageFormula(cleanedFormula, grossSalary);
+    }
+    
+    // Handle basic arithmetic formulas
+    if (this.isBasicArithmeticFormula(cleanedFormula)) {
+      return this.evaluateBasicFormula(cleanedFormula, grossSalary, components);
+    }
+    
+    // Handle custom/complex formulas
+    return this.evaluateComplexFormula(cleanedFormula, grossSalary, components);
+  } catch (error) {
+    console.error('Formula evaluation error:', error, 'Original formula:', formula, 'Cleaned formula:', this.cleanFormula(formula));
+    return 0;
+  }
+}
+
+
+private evaluatePercentageFormula(formula: string, grossSalary: number): number {
+  // Extract percentage value
+  const percentageMatch = formula.match(/(\d+(\.\d+)?)%/);
+  if (percentageMatch) {
+    const percentage = parseFloat(percentageMatch[1]);
+    return grossSalary * (percentage / 100);
+  }
+  return 0;
+}
+
+private isBasicArithmeticFormula(formula: string): boolean {
+  // Check if formula contains only numbers and basic operators
+  return /^[\d+\-*/().\s]+$/.test(formula);
+}
+
+private evaluateBasicFormula(formula: string, grossSalary: number, components: any[]): number {
+  // Clean the formula - remove any non-mathematical characters
+  const cleanFormula = formula
+    .replace(/[^0-9+\-*/().]/g, '')
+    .replace(/\s+/g, '');
+  
+  return this.safeEval(cleanFormula);
+}
+
+private evaluateComplexFormula(formula: string, grossSalary: number, components: any[]): number {
+  try {
+    // If formula starts with /*, it's likely a malformed comment
+    if (formula.trim().startsWith('/*')) {
+      console.warn('Malformed formula detected (starts with comment):', formula);
+      return 0;
+    }
+    
+    // Create a context with all available variables
     const context: any = {
       GROSS: grossSalary,
       gross: grossSalary,
       grossSalary: grossSalary
     };
     
-    // Add all component values to context using their codes
+    // Add all component values to the context using their component codes
     components.forEach(component => {
-      if (component.calculatedValue !== undefined) {
+      if (component.calculatedValue !== undefined && component.componentCode) {
         context[component.componentCode] = component.calculatedValue;
       }
     });
     
-    // Handle specific known formulas
-    if (formula.includes('BASIC * 0.4')) {
-      const basicComponent = components.find(c => c.componentCode === 'BASIC');
-      const basicValue = basicComponent?.calculatedValue || 0;
-      console.log(`Allowance calculation: BASIC = ${basicValue}, Allowance = ${basicValue * 0.4}`);
-      return basicValue * 0.4;
-    }
-    
-    if (formula.includes('closing_bal/days * gross')) {
-      return 0; // Placeholder for LWP
-    }
-    
-    // For other formulas, replace variables and evaluate
+    // Replace all variable references in the formula with their actual values
     let evaluatedFormula = formula;
     
-    Object.keys(context).forEach(key => {
-      if (evaluatedFormula.includes(key)) {
-        evaluatedFormula = evaluatedFormula.replace(
-          new RegExp('\\b' + key + '\\b', 'g'),
-          context[key].toString()
-        );
-      }
+    // First, replace component codes with their values (most specific first)
+    const sortedKeys = Object.keys(context).sort((a, b) => b.length - a.length);
+    sortedKeys.forEach(key => {
+      const regex = new RegExp(`\\b${key}\\b`, 'gi');
+      evaluatedFormula = evaluatedFormula.replace(regex, context[key].toString());
     });
     
-    const safeExpression = evaluatedFormula.replace(/[^0-9+\-*/().]/g, '');
-    return this.safeEval(safeExpression);
+    // Clean the formula - remove comments and non-mathematical characters
+    evaluatedFormula = evaluatedFormula
+      .replace(/\/\*[\s\S]*?\*\//g, '') // Remove block comments
+      .replace(/\/\/.*$/gm, '') // Remove line comments
+      .replace(/[^0-9+\-*/().%\s]/g, '') // Keep only math characters, percentages and spaces
+      .replace(/\s+/g, ''); // Remove whitespace
+    
+    // Handle percentage expressions
+    evaluatedFormula = evaluatedFormula.replace(/(\d+(\.\d+)?)%/g, (match, percentValue) => {
+      const decimalValue = parseFloat(percentValue) / 100;
+      return `(${decimalValue}*${grossSalary})`;
+    });
+    
+    // Handle empty formula
+    if (!evaluatedFormula || evaluatedFormula.trim() === '') {
+      return 0;
+    }
+    
+    // Use safe evaluation
+    return this.safeEval(evaluatedFormula);
   } catch (error) {
-    console.error('Formula evaluation error:', error, 'Formula:', formula);
+    console.error('Complex formula evaluation error:', error, 'Formula:', formula);
     return 0;
   }
 }
 
 private safeEval(expression: string): number {
   try {
+    // Handle empty expression
+    if (!expression || expression.trim() === '') {
+      return 0;
+    }
+    
+    // Remove all comments (both block /* */ and line // comments)
+    let cleanExpression = expression
+      .replace(/\/\*[\s\S]*?\*\//g, '') // Remove block comments
+      .replace(/\/\/.*$/gm, '') // Remove line comments
+      .replace(/\s+/g, '') // Remove whitespace
+      .trim();
+    
+    // Check if the expression starts with invalid operators or comments
+    if (cleanExpression.startsWith('/*') || cleanExpression.startsWith('*') || cleanExpression.startsWith('/')) {
+      // Extract only the numeric part if it starts with problematic characters
+      const numericMatch = cleanExpression.match(/\d+/);
+      if (numericMatch) {
+        cleanExpression = numericMatch[0];
+      } else {
+        return 0;
+      }
+    }
+    
+    // Remove any remaining non-mathematical characters except digits and basic operators
+    cleanExpression = cleanExpression.replace(/[^0-9+\-*/().]/g, '');
+    
+    // Check if the expression is valid
+    if (!cleanExpression || /^[+\-*/().]+$/.test(cleanExpression)) {
+      return 0;
+    }
+    
+    // Add basic validation - ensure it starts with a digit, decimal, or minus sign
+    if (!/^[-.\d]/.test(cleanExpression)) {
+      return 0;
+    }
+    
     // Use Function constructor for safe evaluation
-    return Function(`"use strict"; return (${expression})`)();
+    const result = Function(`"use strict"; return (${cleanExpression})`)();
+    
+    // Ensure we return a number
+    return typeof result === 'number' ? result : 0;
   } catch (error) {
     console.error('Error evaluating expression:', error, 'Expression:', expression);
     return 0;
   }
 }
-onComponentValueChange(): void {
-  // Recalculate any formula-based components that might depend on changed values
-  this.salaryComponents.forEach(component => {
-    if (component.calculationBasis === 'Formula' && component.calculationFormula) {
-      const grossSalary = this.employeeForm.get('grossSalary')?.value;
-      if (grossSalary) {
-        try {
-          component.calculatedValue = this.evaluateSalaryFormula(
-            component.calculationFormula, 
-            grossSalary, 
-            this.salaryComponents
-          );
-        } catch (error) {
-          console.error(`Error re-evaluating formula for ${component.componentName}:`, error);
-        }
-      }
-    }
-  });
-  
-  this.cdr.markForCheck();
-}
+
+
 private evaluateFormula(formula: string): number {
   try {
     // Remove any unsafe characters and evaluate
@@ -526,13 +889,10 @@ commitSalaryStructure(): void {
       modifiedDate: currentDateTime
     };
     
-    console.log('Sending component:', payload);
-    
     return this.http.post(`${environment.payrollApiUrl}/api/salary-details`, payload, this.httpOptions)
       .pipe(
         catchError(error => {
           console.error(`Failed to commit component ${component.componentName}:`, error);
-          // Return a success object with error info instead of throwing
           return of({ 
             success: false, 
             component: component.componentName, 

@@ -2120,3 +2120,192 @@ html {
     text-align: left;
   }
 }
+// Formula builder styles
+.calculation-display {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-customize {
+  background: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  color: #6c757d;
+  
+  &:hover {
+    background: #e9ecef;
+    color: #495057;
+  }
+}
+
+.formula-builder {
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  padding: 12px;
+  background: #f8f9fa;
+  margin-top: 8px;
+}
+
+.formula-elements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  min-height: 36px;
+  align-items: center;
+}
+
+.formula-element {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 14px;
+  
+  &.component {
+    background: #e7f4ff;
+    border: 1px solid #b8daff;
+  }
+  
+  &.operator {
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+  }
+  
+  &.value {
+    background: #fff3cd;
+    border: 1px solid #ffeaa7;
+  }
+  
+  &.percentage {
+    background: #d4edda;
+    border: 1px solid #c3e6cb;
+  }
+}
+
+.btn-remove-element {
+  background: none;
+  border: none;
+  margin-left: 6px;
+  cursor: pointer;
+  color: #6c757d;
+  font-size: 12px;
+  
+  &:hover {
+    color: #dc3545;
+  }
+}
+
+.formula-placeholder {
+  color: #6c757d;
+  font-style: italic;
+}
+
+.formula-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.formula-dropdown {
+  padding: 6px;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
+.percentage-input, .value-input {
+  display: flex;
+  gap: 4px;
+  
+  input {
+    width: 60px;
+    padding: 4px;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+  }
+  
+  button {
+    padding: 4px 8px;
+    background: #6c757d;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    
+    &:hover {
+      background: #5a6268;
+    }
+  }
+}
+
+.formula-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-save-formula {
+  padding: 6px 12px;
+  background: #28a745;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  
+  &:hover:not(:disabled) {
+    background: #218838;
+  }
+  
+  &:disabled {
+    background: #6c757d;
+    cursor: not-allowed;
+  }
+}
+
+.btn-cancel-formula {
+  padding: 6px 12px;
+  background: #6c757d;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  
+  &:hover {
+    background: #5a6268;
+  }
+}
+
+// Totals row styles
+.salary-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  padding: 12px;
+  border-top: 2px solid #dee2e6;
+  font-weight: bold;
+  
+  &.net-salary {
+    border-top: 2px solid #007bff;
+    background: #e7f4ff;
+  }
+}
+
+.total-label {
+  grid-column: 1;
+}
+
+.total-calculation {
+  grid-column: 2;
+}
+
+.total-value {
+  grid-column: 3;
+  text-align: right;
+}
