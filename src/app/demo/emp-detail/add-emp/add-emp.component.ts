@@ -5,8 +5,10 @@ import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { HttpClient, HttpHeaders, HttpErrorResponse } from '@angular/common/http';
 import Swal from 'sweetalert2';
 import { environment } from 'src/environments/environment';
-import { catchError, throwError, map, Observable, of } from 'rxjs';
+import { catchError, throwError, map, Observable, of, forkJoin } from 'rxjs';
 import { Router, ActivatedRoute } from '@angular/router';
+import { FilterByTypePipe } from './filter-by-type.pipe';
+
 
 // [Interface definitions remain the same - keeping them for completeness]
 interface Department {
@@ -41,7 +43,35 @@ interface SalaryStructure {
   maxSalary: number;
   salaryStructures: any[];
 }
+interface FormulaElement {
+  type: 'component' | 'operator' | 'value' | 'percentage';
+  value: string;
+  displayValue: string;
+}
 
+interface SalaryComponent {
+  componentId: string;
+  orgId: string;
+  componentName: string;
+  componentCode: string;
+  componentType: 'Earning' | 'Deduction';
+  calculationBasis: 'Fixed' | 'Percentage' | 'Formula' | 'Custom';
+  calculationFormula: string | null;
+  fixedValue?: number;
+  percentage?: number;
+  taxApplicable: boolean;
+  statutoryRequirement: boolean;
+  displayOrder: number | null;
+  createdDate: string;
+  modifiedDate: string;
+  isDeduction?: boolean;
+  isEditable?: boolean;
+  calculatedValue?: number;
+  // New properties for customization
+  customFormula?: string;
+  isCustomizing?: boolean;
+  formulaElements?: FormulaElement[];
+}
 interface Branch {
   branchId: string;
   branchName: string;
@@ -120,7 +150,7 @@ interface ApiEmployeeResponse {
 @Component({
   selector: 'app-add-emp',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule,FilterByTypePipe],
   templateUrl: './add-emp.component.html',
   styleUrls: ['./add-emp.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush // Add this line
@@ -142,7 +172,11 @@ export class AddEmpComponent implements OnInit {
 
   private tabControlMap: { [key: string]: string[] } = {
     'basic': ['nationality', 'cidNumber', 'firstName', 'middleName', 'lastName', 'dateOfBirth', 'gender', 'maritalStatus', 'organization', 'educationLevel', 'schoolName', 'institutionName', 'degreeName', 'specialization', 'yearOfCompletion', 'mainQualificationId', 'certificateNumber'],
-    'contact-address': ['email', 'phonePrimary', 'addressType', 'addressLine1', 'addressLine2', 'thromde', 'dzongkhag', 'country', 'addressId', 'postalCode', 'proofDocumentType'],
+    'contact-address': [
+      'email', 'phonePrimary', 'emailSecondary', 'phoneSecondary',
+      'permanentAddressLine1', 'permanentAddressLine2', 'permanentThromde', 'permanentDzongkhag', 'permanentCountry', 'permanentPostalCode', 'permanentProofDocumentType',
+      'temporaryAddressLine1', 'temporaryAddressLine2', 'temporaryThromde', 'temporaryDzongkhag', 'temporaryCountry', 'temporaryPostalCode', 'temporaryProofDocumentType'
+    ],
     'employment': ['hireDate', 'employmentType', 'department', 'position', 'location', 'grade', 'shift', 'employmentStatus'],
     'banking-payroll': ['bankName', 'accountNumber', 'accountType', 'bankDetailId', 'ifscCode', 'accountHolderName'],
     'previous-employment': ['previousEmployments'],
@@ -177,6 +211,13 @@ export class AddEmpComponent implements OnInit {
   profileImagePreview: string | ArrayBuffer | null = null;
   isUploadingProfile = false;
 
+
+  salaryComponents: any[] = [];
+isLoadingSalaryComponents = false;
+isCommittingSalary = false;
+salaryComponentsMaster: any[] = [];
+
+
   private readonly apiUrl = `${environment.apiUrl}/api/v1/employees`;
   private readonly deptApiUrl = `${environment.apiUrl}/api/v1/departments`;
   private readonly positionApiUrl = `${environment.apiUrl}/api/v1/job-positions`;
@@ -196,8 +237,11 @@ export class AddEmpComponent implements OnInit {
     'Pemagatshel', 'Punakha', 'Samdrup Jongkhar', 'Samtse', 'Sarpang', 'Thimphu',
     'Trashigang', 'Trashiyangtse', 'Trongsa', 'Tsirang', 'Wangdue Phodrang', 'Zhemgang'
   ];
-  filteredDzongkhags: string[] = [];
-  showDzongkhagDropdown: boolean = false;
+  // Removed filteredDzongkhags and showDzongkhagDropdown
+  filteredPermanentDzongkhags: string[] = [];
+  showPermanentDzongkhagDropdown: boolean = false;
+  filteredTemporaryDzongkhags: string[] = [];
+  showTemporaryDzongkhagDropdown: boolean = false;
 
   constructor(
     private fb: FormBuilder,
@@ -210,28 +254,691 @@ export class AddEmpComponent implements OnInit {
     this.previousEmployments = this.fb.array([]);
   }
 
-  ngOnInit(): void {
-    this.route.paramMap.subscribe(params => {
-      const employeeId = params.get('empId');
-      if (employeeId) {
-        this.isEditMode = true;
-        this.employeeId = employeeId;
+ ngOnInit(): void {
+  this.loadSalaryComponentsMaster();
+  this.route.paramMap.subscribe(params => {
+    const employeeId = params.get('empId');
+    if (employeeId) {
+      this.isEditMode = true;
+      this.employeeId = employeeId;
+    }
+    this.loadInitialData().then(() => {
+      if (this.isEditMode && this.employeeId) {
+        this.loadEmployeeData(this.employeeId);
+        this.employeeForm.get('empCode')?.disable();
+      } else {
+        this.loadNextEmpCode();
+        this.employeeForm.get('empCode')?.enable();
       }
-      this.loadInitialData().then(() => {
-        if (this.isEditMode && this.employeeId) {
-          this.loadEmployeeData(this.employeeId);
-          this.employeeForm.get('empCode')?.disable();
-        } else {
-          this.loadNextEmpCode();
-          this.employeeForm.get('empCode')?.enable();
-        }
-        this.onEducationLevelChange(); // Ensure primary education fields are updated after form population
-        this.cdr.markForCheck(); // Mark for check after initial data load
-      });
+      this.onEducationLevelChange();
+      this.cdr.markForCheck();
     });
-    this.filteredDzongkhags = [...this.dzongkhags];
+  });
+  
+  // Watch for gross salary changes
+  this.employeeForm.get('grossSalary')?.valueChanges.subscribe(value => {
+    if (value && this.salaryComponentsMaster.length > 0) {
+      this.calculateSalaryComponents(value);
+    }
+  });
+}
+enableCustomization(component: any): void {
+  // Initialize formula elements if not exists
+  if (!component.formulaElements) {
+    component.formulaElements = [];
+    
+    // Parse existing formula if available
+    if (component.calculationBasis === 'Custom' && component.customFormula) {
+      this.parseExistingFormula(component);
+    } else if (component.calculationBasis === 'Percentage' && component.percentage) {
+      // Convert percentage to formula
+      component.formulaElements.push(
+        { type: 'value', value: 'GROSS', displayValue: 'Gross' },
+        { type: 'operator', value: '*', displayValue: '×' },
+        { type: 'percentage', value: component.percentage.toString(), displayValue: component.percentage + '%' }
+      );
+    } else if (component.calculationBasis === 'Formula' && component.calculationFormula) {
+      // Parse standard formula
+      this.parseStandardFormula(component);
+    }
+  }
+  
+  component.isCustomizing = true;
+  this.cdr.markForCheck();
+}
+parseExistingFormula(component: any): void {
+  // Simple parser for custom formulas
+  const formula = component.customFormula || '';
+  const elements = formula.split(' ');
+  
+  elements.forEach(element => {
+    if (element.trim() === '') return;
+    
+    if (['+', '-', '*', '/'].includes(element)) {
+      component.formulaElements.push({
+        type: 'operator',
+        value: element,
+        displayValue: this.getOperatorDisplay(element)
+      });
+    } else if (element.endsWith('%')) {
+      const percentValue = element.replace('%', '');
+      component.formulaElements.push({
+        type: 'percentage',
+        value: percentValue,
+        displayValue: element
+      });
+    } else if (!isNaN(Number(element))) {
+      component.formulaElements.push({
+        type: 'value',
+        value: element,
+        displayValue: element
+      });
+    } else {
+      // Check if it's a component code or GROSS
+      if (element === 'GROSS') {
+        component.formulaElements.push({
+          type: 'value',
+          value: 'GROSS',
+          displayValue: 'Gross'
+        });
+      } else {
+        const comp = this.salaryComponents.find(c => c.componentCode === element);
+        component.formulaElements.push({
+          type: 'component',
+          value: element,
+          displayValue: comp ? comp.componentName : element
+        });
+      }
+    }
+  });
+}
+
+parseStandardFormula(component: any): void {
+  // This is a placeholder - you would need to implement parsing for your specific formula format
+  // For now, we'll just add the formula as a single element
+  component.formulaElements.push({
+    type: 'value',
+    value: component.calculationFormula || '',
+    displayValue: component.calculationFormula || ''
+  });
+}
+
+getOperatorDisplay(operator: string): string {
+  const operatorMap: {[key: string]: string} = {
+    '+': '+',
+    '-': '-',
+    '*': '×',
+    '/': '÷'
+  };
+  return operatorMap[operator] || operator;
+}
+
+addFormulaElement(component: any, type: string, value: string): void {
+  if (!value || value.trim() === '') return;
+  
+  let displayValue = value;
+  
+  // Format display values
+  if (type === 'operator') {
+    displayValue = this.getOperatorDisplay(value);
+  } else if (type === 'percentage') {
+    displayValue = value + '%';
+  } else if (type === 'component') {
+    if (value === 'GROSS') {
+      displayValue = 'Gross';
+    } else {
+      const comp = this.salaryComponents.find(c => c.componentCode === value);
+      displayValue = comp ? comp.componentName : value;
+    }
+  }
+  
+  component.formulaElements.push({
+    type: type as any,
+    value: value,
+    displayValue: displayValue
+  });
+  
+  this.cdr.markForCheck();
+}
+
+removeFormulaElement(component: any, index: number): void {
+  component.formulaElements.splice(index, 1);
+  this.cdr.markForCheck();
+}
+
+saveCustomFormula(component: any): void {
+  if (!component.formulaElements || component.formulaElements.length === 0) {
+    return;
+  }
+  
+  // Build the formula string
+  let formula = '';
+  component.formulaElements.forEach((element: FormulaElement) => {
+    if (element.type === 'percentage') {
+      formula += element.value + '% ';
+    } else {
+      formula += element.value + ' ';
+    }
+  });
+  
+  component.customFormula = formula.trim();
+  component.calculationBasis = 'Custom';
+  component.isCustomizing = false;
+  
+  // Recalculate the component value
+  this.calculateCustomComponent(component);
+  this.cdr.markForCheck();
+}
+
+cancelCustomization(component: any): void {
+  component.isCustomizing = false;
+  this.cdr.markForCheck();
+}
+
+calculateCustomComponent(component: any): void {
+  if (component.calculationBasis !== 'Custom' || !component.formulaElements) {
+    return;
+  }
+  
+  try {
+    // Build JavaScript expression from formula elements
+    let expression = '';
+    component.formulaElements.forEach((element: FormulaElement) => {
+      if (element.type === 'component') {
+        // Get value from another component
+        const refComponent = this.salaryComponents.find(c => c.componentCode === element.value);
+        if (refComponent) {
+          expression += refComponent.calculatedValue !== undefined ? 
+            (refComponent.calculatedValue || 0).toString() : '0';
+        } else if (element.value === 'GROSS') {
+          // Use gross salary
+          const grossSalary = this.employeeForm.get('grossSalary')?.value || 0;
+          expression += grossSalary.toString();
+        } else {
+          expression += '0';
+        }
+      } else if (element.type === 'value') {
+        if (element.value === 'GROSS') {
+          // Use gross salary
+          const grossSalary = this.employeeForm.get('grossSalary')?.value || 0;
+          expression += grossSalary.toString();
+        } else {
+          // Use numeric value
+          expression += element.value;
+        }
+      } else if (element.type === 'percentage') {
+        // Convert percentage to decimal and multiply by gross salary
+        const grossSalary = this.employeeForm.get('grossSalary')?.value || 0;
+        expression += `(${element.value}/100)*${grossSalary}`;
+      } else if (element.type === 'operator') {
+        expression += element.value;
+      }
+    });
+    
+    // Evaluate the expression
+    const result = this.safeEval(expression);
+    component.calculatedValue = Math.round(result * 100) / 100; // Round to 2 decimal places
+    
+  } catch (error) {
+    console.error('Error calculating custom formula:', error, 'Component:', component.componentName);
+    component.calculatedValue = 0;
+  }
+}
+private loadSalaryComponentsMaster(): void {
+  this.isLoadingSalaryComponents = true;
+  this.http.get<SalaryComponent[]>(`${environment.payrollApiUrl}/api/salary-components`, this.httpOptions)
+    .pipe(
+      catchError((error: HttpErrorResponse) => {
+        this.errorMessage = 'Failed to load salary components. Please try again later.';
+        this.isLoadingSalaryComponents = false;
+        return throwError(() => error);
+      })
+    )
+    .subscribe({
+      next: (components) => {
+        // Clean formulas before storing
+        this.salaryComponentsMaster = components.map(component => ({
+          ...component,
+          isDeduction: component.componentType === 'Deduction',
+          calculationFormula: this.cleanFormula(component.calculationFormula || '')
+        }));
+        this.isLoadingSalaryComponents = false;
+        
+        // If gross salary already has a value, calculate components immediately
+        const grossSalary = this.employeeForm.get('grossSalary')?.value;
+        if (grossSalary) {
+          this.calculateSalaryComponents(grossSalary);
+        }
+        
+        this.cdr.markForCheck();
+      },
+      error: (error) => {
+        this.isLoadingSalaryComponents = false;
+        this.cdr.markForCheck();
+      }
+    });
+}
+
+private cleanFormula(formula: string): string {
+  if (!formula) return '';
+  
+  return formula
+    .replace(/\/\*[\s\S]*?\*\//g, '') // Remove block comments
+    .replace(/\/\/.*$/gm, '') // Remove line comments
+    .trim();
+}
+private calculateTotalEarnings(): number {
+  return this.salaryComponents
+    .filter(component => component.componentType === 'Earning')
+    .reduce((total, component) => total + (component.calculatedValue || 0), 0);
+}
+
+private calculateTotalDeductions(): number {
+  return this.salaryComponents
+    .filter(component => component.componentType === 'Deduction')
+    .reduce((total, component) => total + (component.calculatedValue || 0), 0);
+}
+onComponentValueChange(): void {
+  // Recalculate custom formulas first
+  this.salaryComponents
+    .filter(component => component.calculationBasis === 'Custom')
+    .forEach(component => {
+      this.calculateCustomComponent(component);
+    });
+  
+  // Then recalculate any formula-based components that might depend on changed values
+  this.salaryComponents.forEach(component => {
+    if (component.calculationBasis === 'Formula' && component.calculationFormula) {
+      const grossSalary = this.employeeForm.get('grossSalary')?.value;
+      if (grossSalary) {
+        try {
+          component.calculatedValue = this.evaluateSalaryFormula(
+            component.calculationFormula, 
+            grossSalary, 
+            this.salaryComponents
+          );
+        } catch (error) {
+          console.error(`Error re-evaluating formula for ${component.componentName}:`, error);
+        }
+      }
+    }
+  });
+  
+  this.cdr.markForCheck();
+}
+onGrossSalaryChange(): void {
+  const grossSalary = this.employeeForm.get('grossSalary')?.value;
+  if (grossSalary && this.salaryComponentsMaster.length > 0) {
+    this.calculateSalaryComponents(grossSalary);
+  } else {
+    this.salaryComponents = [];
+  }
+  this.cdr.markForCheck();
+}
+
+private calculateSalaryComponents(grossSalary: number): void {
+  if (!grossSalary || grossSalary <= 0) {
+    this.salaryComponents = [];
+    return;
   }
 
+  // Reset components
+  this.salaryComponents = [];
+  
+  // First pass: Initialize all components with default values
+  this.salaryComponentsMaster.forEach(component => {
+    let componentValue = 0;
+    let isEditable = false;
+    
+    // Calculate based on calculation basis
+    switch(component.calculationBasis) {
+      case 'Percentage':
+        if (component.percentage) {
+          componentValue = grossSalary * (component.percentage / 100);
+        }
+        break;
+        
+      case 'Fixed':
+        if (component.fixedValue) {
+          componentValue = component.fixedValue;
+        } else {
+          componentValue = 0;
+          isEditable = true;
+        }
+        break;
+        
+      case 'Formula':
+        // For formula-based components, we'll calculate in the second pass
+        componentValue = 0;
+        break;
+        
+      case 'Custom':
+        // Custom formulas will be calculated after all other components
+        componentValue = 0;
+        break;
+    }
+    
+    this.salaryComponents.push({
+      ...component,
+      calculatedValue: componentValue,
+      isDeduction: component.componentType === 'Deduction',
+      isEditable: isEditable,
+      isCustomizing: false,
+      formulaElements: []
+    });
+  });
+  
+  // Second pass: Calculate formula-based components
+  let maxIterations = 10; // Prevent infinite loops
+  let hasChanges = true;
+  
+  while (hasChanges && maxIterations > 0) {
+    hasChanges = false;
+    
+    this.salaryComponents.forEach(component => {
+      if (component.calculationBasis === 'Formula' && component.calculationFormula) {
+        try {
+          const newValue = this.evaluateSalaryFormula(
+            component.calculationFormula, 
+            grossSalary, 
+            this.salaryComponents
+          );
+          
+          // Only update if the value changed significantly
+          if (Math.abs(newValue - (component.calculatedValue || 0)) > 0.01) {
+            component.calculatedValue = newValue;
+            hasChanges = true;
+          }
+        } catch (error) {
+          console.error(`Error evaluating formula for ${component.componentName}:`, error);
+          component.calculatedValue = 0;
+        }
+      }
+    });
+    
+    maxIterations--;
+  }
+  
+  // Third pass: Calculate custom formulas
+  this.salaryComponents
+    .filter(component => component.calculationBasis === 'Custom')
+    .forEach(component => {
+      this.calculateCustomComponent(component);
+    });
+  
+  this.cdr.markForCheck();
+}
+private evaluateSalaryFormula(formula: string, grossSalary: number, components: any[]): number {
+  try {
+    // Clean the formula first - remove comments and sanitize
+    const cleanedFormula = this.cleanFormula(formula);
+    
+    // Handle empty or invalid formulas
+    if (!cleanedFormula || cleanedFormula.trim() === '') {
+      return 0;
+    }
+    
+    // Handle percentage expressions first
+    if (cleanedFormula.includes('%')) {
+      return this.evaluatePercentageFormula(cleanedFormula, grossSalary);
+    }
+    
+    // Handle basic arithmetic formulas
+    if (this.isBasicArithmeticFormula(cleanedFormula)) {
+      return this.evaluateBasicFormula(cleanedFormula, grossSalary, components);
+    }
+    
+    // Handle custom/complex formulas
+    return this.evaluateComplexFormula(cleanedFormula, grossSalary, components);
+  } catch (error) {
+    console.error('Formula evaluation error:', error, 'Original formula:', formula, 'Cleaned formula:', this.cleanFormula(formula));
+    return 0;
+  }
+}
+
+
+private evaluatePercentageFormula(formula: string, grossSalary: number): number {
+  // Extract percentage value
+  const percentageMatch = formula.match(/(\d+(\.\d+)?)%/);
+  if (percentageMatch) {
+    const percentage = parseFloat(percentageMatch[1]);
+    return grossSalary * (percentage / 100);
+  }
+  return 0;
+}
+
+private isBasicArithmeticFormula(formula: string): boolean {
+  // Check if formula contains only numbers and basic operators
+  return /^[\d+\-*/().\s]+$/.test(formula);
+}
+
+private evaluateBasicFormula(formula: string, grossSalary: number, components: any[]): number {
+  // Clean the formula - remove any non-mathematical characters
+  const cleanFormula = formula
+    .replace(/[^0-9+\-*/().]/g, '')
+    .replace(/\s+/g, '');
+  
+  return this.safeEval(cleanFormula);
+}
+
+private evaluateComplexFormula(formula: string, grossSalary: number, components: any[]): number {
+  try {
+    // If formula starts with /*, it's likely a malformed comment
+    if (formula.trim().startsWith('/*')) {
+      console.warn('Malformed formula detected (starts with comment):', formula);
+      return 0;
+    }
+    
+    // Create a context with all available variables
+    const context: any = {
+      GROSS: grossSalary,
+      gross: grossSalary,
+      grossSalary: grossSalary
+    };
+    
+    // Add all component values to the context using their component codes
+    components.forEach(component => {
+      if (component.calculatedValue !== undefined && component.componentCode) {
+        context[component.componentCode] = component.calculatedValue;
+      }
+    });
+    
+    // Replace all variable references in the formula with their actual values
+    let evaluatedFormula = formula;
+    
+    // First, replace component codes with their values (most specific first)
+    const sortedKeys = Object.keys(context).sort((a, b) => b.length - a.length);
+    sortedKeys.forEach(key => {
+      const regex = new RegExp(`\\b${key}\\b`, 'gi');
+      evaluatedFormula = evaluatedFormula.replace(regex, context[key].toString());
+    });
+    
+    // Clean the formula - remove comments and non-mathematical characters
+    evaluatedFormula = evaluatedFormula
+      .replace(/\/\*[\s\S]*?\*\//g, '') // Remove block comments
+      .replace(/\/\/.*$/gm, '') // Remove line comments
+      .replace(/[^0-9+\-*/().%\s]/g, '') // Keep only math characters, percentages and spaces
+      .replace(/\s+/g, ''); // Remove whitespace
+    
+    // Handle percentage expressions
+    evaluatedFormula = evaluatedFormula.replace(/(\d+(\.\d+)?)%/g, (match, percentValue) => {
+      const decimalValue = parseFloat(percentValue) / 100;
+      return `(${decimalValue}*${grossSalary})`;
+    });
+    
+    // Handle empty formula
+    if (!evaluatedFormula || evaluatedFormula.trim() === '') {
+      return 0;
+    }
+    
+    // Use safe evaluation
+    return this.safeEval(evaluatedFormula);
+  } catch (error) {
+    console.error('Complex formula evaluation error:', error, 'Formula:', formula);
+    return 0;
+  }
+}
+
+private safeEval(expression: string): number {
+  try {
+    // Handle empty expression
+    if (!expression || expression.trim() === '') {
+      return 0;
+    }
+    
+    // Remove all comments (both block /* */ and line // comments)
+    let cleanExpression = expression
+      .replace(/\/\*[\s\S]*?\*\//g, '') // Remove block comments
+      .replace(/\/\/.*$/gm, '') // Remove line comments
+      .replace(/\s+/g, '') // Remove whitespace
+      .trim();
+    
+    // Check if the expression starts with invalid operators or comments
+    if (cleanExpression.startsWith('/*') || cleanExpression.startsWith('*') || cleanExpression.startsWith('/')) {
+      // Extract only the numeric part if it starts with problematic characters
+      const numericMatch = cleanExpression.match(/\d+/);
+      if (numericMatch) {
+        cleanExpression = numericMatch[0];
+      } else {
+        return 0;
+      }
+    }
+    
+    // Remove any remaining non-mathematical characters except digits and basic operators
+    cleanExpression = cleanExpression.replace(/[^0-9+\-*/().]/g, '');
+    
+    // Check if the expression is valid
+    if (!cleanExpression || /^[+\-*/().]+$/.test(cleanExpression)) {
+      return 0;
+    }
+    
+    // Add basic validation - ensure it starts with a digit, decimal, or minus sign
+    if (!/^[-.\d]/.test(cleanExpression)) {
+      return 0;
+    }
+    
+    // Use Function constructor for safe evaluation
+    const result = Function(`"use strict"; return (${cleanExpression})`)();
+    
+    // Ensure we return a number
+    return typeof result === 'number' ? result : 0;
+  } catch (error) {
+    console.error('Error evaluating expression:', error, 'Expression:', expression);
+    return 0;
+  }
+}
+
+
+private evaluateFormula(formula: string): number {
+  try {
+    // Remove any unsafe characters and evaluate
+    const safeFormula = formula
+      .replace(/[^0-9+\-*/().%]/g, '')
+      .replace(/%/g, '/100');
+    
+    // Use Function constructor for evaluation
+    return Function(`"use strict"; return (${safeFormula})`)();
+  } catch (error) {
+    console.error('Formula evaluation error:', error, 'Formula:', formula);
+    return 0;
+  }
+}
+
+calculateNetSalary(): number {
+  let totalEarnings = 0;
+  let totalDeductions = 0;
+  
+  this.salaryComponents.forEach(component => {
+    if (component.isDeduction) {
+      totalDeductions += component.calculatedValue || 0;
+    } else {
+      totalEarnings += component.calculatedValue || 0;
+    }
+  });
+  
+  return totalEarnings - totalDeductions;
+}
+
+commitSalaryStructure(): void {
+  if (!this.employeeId || this.salaryComponents.length === 0) {
+    this.errorMessage = 'Cannot commit salary structure. Please ensure employee is saved and salary components are calculated.';
+    return;
+  }
+  
+  this.isCommittingSalary = true;
+  this.errorMessage = '';
+  
+  const employeeName = `${this.employeeForm.get('firstName')?.value} ${this.employeeForm.get('lastName')?.value}`;
+  const grossSalary = this.employeeForm.get('grossSalary')?.value;
+  const currentDate = new Date().toISOString().split('T')[0];
+  const currentDateTime = new Date().toISOString();
+  
+  // Create individual requests for each component
+  const requests = this.salaryComponents.map(component => {
+    const payload = {
+      employeeId: this.employeeId,
+      employeeName: employeeName,
+      componentId: component.componentId,
+      componentName: component.componentName,
+      componentCode: component.componentCode,
+      componentValue: component.calculatedValue || 0,
+      effectiveFrom: currentDate,
+      isCurrent: true,
+      remarks: `Auto-generated based on gross salary of ${grossSalary}`,
+      createdDate: currentDateTime,
+      modifiedDate: currentDateTime
+    };
+    
+    return this.http.post(`${environment.payrollApiUrl}/api/salary-details`, payload, this.httpOptions)
+      .pipe(
+        catchError(error => {
+          console.error(`Failed to commit component ${component.componentName}:`, error);
+          return of({ 
+            success: false, 
+            component: component.componentName, 
+            error: error.message 
+          });
+        })
+      );
+  });
+  
+  // Execute all requests
+  forkJoin(requests).subscribe({
+    next: (responses: any[]) => {
+      this.isCommittingSalary = false;
+      
+      // Check if any requests failed
+      const failedComponents = responses.filter(response => 
+        response && !response.success && response.component
+      );
+      
+      if (failedComponents.length === 0) {
+        Swal.fire({
+          title: 'Success!',
+          text: 'All salary components committed successfully!',
+          icon: 'success',
+          confirmButtonText: 'OK',
+          confirmButtonColor: '#0d6efd'
+        });
+      } else {
+        Swal.fire({
+          title: 'Partial Success',
+          text: `Some components failed to commit: ${failedComponents.map(fc => fc.component).join(', ')}`,
+          icon: 'warning',
+          confirmButtonText: 'OK',
+          confirmButtonColor: '#0d6efd'
+        });
+      }
+      this.cdr.markForCheck();
+    },
+    error: (error) => {
+      this.isCommittingSalary = false;
+      this.errorMessage = 'Failed to commit salary structure. Please try again.';
+      console.error('Overall commit error:', error);
+      this.cdr.markForCheck();
+    }
+  });
+}
   // [All initialization and data loading methods remain the same]
   private initializeForm(): void {
     this.employeeForm = this.fb.group({
@@ -275,18 +982,30 @@ export class AddEmpComponent implements OnInit {
       educations: this.fb.array([]),
       mainQualificationId: [''],
       certificateNumber: [''],
-      addressType: ['Permanent'],
-      addressLine1: [''],
-      addressLine2: [''],
-      thromde: [''],
-      dzongkhag: [''],
-      country: ['Bhutan'],
+      // Removed addressType, addressLine1, addressLine2, thromde, dzongkhag, country
+      // New controls for Permanent Address
+      permanentAddressId: [''],
+      permanentAddressLine1: [''],
+      permanentAddressLine2: [''],
+      permanentThromde: [''],
+      permanentDzongkhag: [''],
+      permanentCountry: ['Bhutan'],
+      permanentPostalCode: [''],
+      permanentProofDocumentType: [''],
+      // New controls for Temporary Address
+      temporaryAddressId: [''],
+      temporaryAddressLine1: [''],
+      temporaryAddressLine2: [''],
+      temporaryThromde: [''],
+      temporaryDzongkhag: [''],
+      temporaryCountry: ['Bhutan'],
+      temporaryPostalCode: [''],
+      temporaryProofDocumentType: [''],
       profileImage: [''], // Add this line for profile image
+      grossSalary: [null, [Validators.required, Validators.min(0)]],
     });
 
-    this.employeeForm.addControl('addressId', this.fb.control(''));
-    this.employeeForm.addControl('postalCode', this.fb.control(''));
-    this.employeeForm.addControl('proofDocumentType', this.fb.control(''));
+    // Removed original address-related addControl calls
     this.employeeForm.addControl('reasonCode', this.fb.control(''));
     this.employeeForm.addControl('approvalReference', this.fb.control(''));
     this.employeeForm.addControl('processedBy', this.fb.control(''));
@@ -463,7 +1182,6 @@ export class AddEmpComponent implements OnInit {
       return;
     }
 
-    this.showDzongkhagDropdown = false;
     this.isSaving = true;
     this.errorMessage = '';
     this.cdr.markForCheck(); // Mark for check when saving starts
@@ -555,7 +1273,6 @@ export class AddEmpComponent implements OnInit {
           gradeId: formValue.grade,
           verificationStatus: 'Pending',
            // Include profile image in PUT request to preserve it (PUT replaces entire record)
-           // Try both field names to ensure compatibility
            ...(profileImageToPreserve && { 
              profileImg: profileImageToPreserve,
              profileImage: profileImageToPreserve 
@@ -574,21 +1291,53 @@ export class AddEmpComponent implements OnInit {
           isEmergencyContact: false,
           verificationStatus: 'Pending',
         }],
-        addresses: [{
-          ...(this.isEditMode && formValue.addressId && { addressId: formValue.addressId }),
-          addressType: formValue.addressType || 'Permanent',
-          addressLine1: formValue.addressLine1,
-          addressLine2: formValue.addressLine2 || '',
-          postalCode: formValue.postalCode || '',
-          thromde: formValue.thromde || '',
-          dzongkhag: formValue.dzongkhag || '',
-          country: formValue.country || 'Bhutan',
-          isCurrent: true,
-          proofDocumentType: formValue.proofDocumentType || '',
-          verificationStatus: 'Pending',
-          effectiveFrom: this.formatDateForAPI(new Date()), // LocalDate
-          ...(formValue.effectiveTo && { effectiveTo: this.formatDateForAPI(new Date(formValue.effectiveTo)) }), // LocalDate
-        }],
+        addresses: (() => {
+          const addressesArray = [
+            {
+              ...(this.isEditMode && formValue.permanentAddressId && { addressId: formValue.permanentAddressId }),
+              addressType: 'Permanent',
+              addressLine1: formValue.permanentAddressLine1,
+              addressLine2: formValue.permanentAddressLine2 || '',
+              postalCode: formValue.permanentPostalCode || '',
+              thromde: formValue.permanentThromde || '',
+              dzongkhag: formValue.permanentDzongkhag || '',
+              country: formValue.permanentCountry || 'Bhutan',
+              isCurrent: true,
+              proofDocumentType: formValue.permanentProofDocumentType || '',
+              verificationStatus: 'Pending',
+              effectiveFrom: this.formatDateForAPI(new Date()), // LocalDate
+              ...(formValue.permanentEffectiveTo && { effectiveTo: this.formatDateForAPI(new Date(formValue.permanentEffectiveTo)) }), // LocalDate
+            },
+          ];
+
+          const isTemporaryAddressActuallyFilled = 
+            formValue.temporaryAddressLine1 ||
+            formValue.temporaryAddressLine2 ||
+            formValue.temporaryThromde ||
+            formValue.temporaryDzongkhag ||
+            formValue.temporaryPostalCode ||
+            formValue.temporaryProofDocumentType;
+
+          if (isTemporaryAddressActuallyFilled) {
+            addressesArray.push({
+              ...(this.isEditMode && formValue.temporaryAddressId && { addressId: formValue.temporaryAddressId }),
+              addressType: 'Temporary',
+              addressLine1: formValue.temporaryAddressLine1 || '',
+              addressLine2: formValue.temporaryAddressLine2 || '',
+              postalCode: formValue.temporaryPostalCode || '',
+              thromde: formValue.temporaryThromde || '',
+              dzongkhag: formValue.temporaryDzongkhag || '',
+              country: formValue.temporaryCountry || 'Bhutan',
+              isCurrent: false,
+              proofDocumentType: formValue.temporaryProofDocumentType || '',
+              verificationStatus: 'Pending',
+              effectiveFrom: this.formatDateForAPI(new Date()), // LocalDate
+              ...(formValue.temporaryEffectiveTo && { effectiveTo: this.formatDateForAPI(new Date(formValue.temporaryEffectiveTo)) }), // LocalDate
+            });
+          }
+
+          return addressesArray;
+        })(),
         qualifications: qualificationsPayload,
         bankDetails: [{
           ...(this.isEditMode && formValue.bankDetailId && { bankDetailId: formValue.bankDetailId }),
@@ -842,6 +1591,9 @@ export class AddEmpComponent implements OnInit {
     // All other qualifications are additional
     otherQualifications = qualifications.filter(q => q !== primaryQualification);
 
+    const permanentAddress = employeeData.addresses.find((addr: any) => addr.addressType === 'Permanent') || {};
+    const temporaryAddress = employeeData.addresses.find((addr: any) => addr.addressType === 'Temporary') || {};
+
     this.employeeForm.patchValue({
       empCode: employee.empCode || '',
       empId: employee.empId || '',
@@ -882,15 +1634,26 @@ export class AddEmpComponent implements OnInit {
       yearOfCompletion: primaryQualification?.yearOfCompletion || null,
       mainQualificationId: primaryQualification?.qualificationId || '',
       certificateNumber: primaryQualification?.certificateNumber || '',
-      addressType: address.addressType || 'Permanent',
-      addressLine1: address.addressLine1,
-      addressLine2: address.addressLine2,
-      addressId: address.addressId || '',
-      postalCode: address.postalCode || '',
-      proofDocumentType: address.proofDocumentType || '',
-      thromde: address.thromde,
-      dzongkhag: address.dzongkhag,
-      country: address.country || 'Bhutan',
+      // Permanent Address fields
+      permanentAddressId: permanentAddress.addressId || '',
+      permanentAddressLine1: permanentAddress.addressLine1 || '',
+      permanentAddressLine2: permanentAddress.addressLine2 || '',
+      permanentThromde: permanentAddress.thromde || '',
+      permanentDzongkhag: permanentAddress.dzongkhag || '',
+      permanentCountry: permanentAddress.country || 'Bhutan',
+      permanentPostalCode: permanentAddress.postalCode || '',
+      permanentProofDocumentType: permanentAddress.proofDocumentType || '',
+      permanentEffectiveTo: permanentAddress.effectiveTo || '',
+      // Temporary Address fields
+      temporaryAddressId: temporaryAddress.addressId || '',
+      temporaryAddressLine1: temporaryAddress.addressLine1 || '',
+      temporaryAddressLine2: temporaryAddress.addressLine2 || '',
+      temporaryThromde: temporaryAddress.thromde || '',
+      temporaryDzongkhag: temporaryAddress.dzongkhag || '',
+      temporaryCountry: temporaryAddress.country || 'Bhutan',
+      temporaryPostalCode: temporaryAddress.postalCode || '',
+      temporaryProofDocumentType: temporaryAddress.proofDocumentType || '',
+      temporaryEffectiveTo: temporaryAddress.effectiveTo || '',
       // CRITICAL: Ensure profile image is preserved - handle both field names
       profileImage: employee.profileImg || employee.profileImage || '',
     });
@@ -1219,42 +1982,65 @@ export class AddEmpComponent implements OnInit {
     }
     cidNumberControl.updateValueAndValidity();
 
-    const addressLine1 = this.employeeForm.get('addressLine1');
-    const addressLine2 = this.employeeForm.get('addressLine2');
-    const thromde = this.employeeForm.get('thromde');
-    const dzongkhag = this.employeeForm.get('dzongkhag');
+    // Get controls for permanent address
+    const permanentAddressLine1 = this.employeeForm.get('permanentAddressLine1');
+    const permanentAddressLine2 = this.employeeForm.get('permanentAddressLine2');
+    const permanentThromde = this.employeeForm.get('permanentThromde');
+    const permanentDzongkhag = this.employeeForm.get('permanentDzongkhag');
+    
+    // Get controls for temporary address
+    const temporaryAddressLine1 = this.employeeForm.get('temporaryAddressLine1');
+    const temporaryAddressLine2 = this.employeeForm.get('temporaryAddressLine2');
+    const temporaryThromde = this.employeeForm.get('temporaryThromde');
+    const temporaryDzongkhag = this.employeeForm.get('temporaryDzongkhag');
 
-    addressLine1?.clearValidators();
-    addressLine2?.clearValidators();
-    thromde?.clearValidators();
-    dzongkhag?.clearValidators();
+    // Clear all address-related validators first
+    permanentAddressLine1?.clearValidators();
+    permanentAddressLine2?.clearValidators();
+    permanentThromde?.clearValidators();
+    permanentDzongkhag?.clearValidators();
+    temporaryAddressLine1?.clearValidators();
+    temporaryAddressLine2?.clearValidators();
+    temporaryThromde?.clearValidators();
+    temporaryDzongkhag?.clearValidators();
 
-    addressLine1?.setValidators(Validators.required);
-
+    // Apply required validators based on nationality
     if (selectedNationality === 'Bhutanese') {
-      dzongkhag?.setValidators(Validators.required);
-      addressLine1?.setValidators(Validators.required);
-      thromde?.setValidators(Validators.required);
+      permanentDzongkhag?.setValidators(Validators.required);
+      permanentAddressLine1?.setValidators(Validators.required);
+      permanentThromde?.setValidators(Validators.required);
       
-      if (addressLine2?.value) {
-        this.employeeForm.patchValue({ addressLine2: '' });
-      }
-    } else {
-      addressLine1?.setValidators(Validators.required);
-      addressLine2?.setValidators(Validators.required);
+      // Removed temporary address validators
 
-      if (thromde?.value || dzongkhag?.value) {
-        this.employeeForm.patchValue({
-          thromde: '',
-          dzongkhag: ''
-        });
-      }
+      // Clear addressLine2 if it has a value for Bhutanese nationality
+      if (permanentAddressLine2?.value) permanentAddressLine2.setValue('');
+      // Removed temporaryAddressLine2 clearing
+
+    } else {
+      permanentAddressLine1?.setValidators(Validators.required);
+      permanentAddressLine2?.setValidators(Validators.required);
+      
+      // Removed temporary address validators
+
+      // Clear thromde and dzongkhag if they have values for non-Bhutanese nationality
+      if (permanentThromde?.value) permanentThromde.setValue('');
+      if (permanentDzongkhag?.value) permanentDzongkhag.setValue('');
+      // Removed temporary thromde and dzongkhag clearing
     }
 
-    addressLine1?.updateValueAndValidity();
-    addressLine2?.updateValueAndValidity();
-    thromde?.updateValueAndValidity();
-    dzongkhag?.updateValueAndValidity();
+    // Update validity for all address fields
+    permanentAddressLine1?.updateValueAndValidity();
+    permanentAddressLine2?.updateValueAndValidity();
+    permanentThromde?.updateValueAndValidity();
+    permanentDzongkhag?.updateValueAndValidity();
+    temporaryAddressLine1?.clearValidators();
+    temporaryAddressLine2?.clearValidators();
+    temporaryThromde?.clearValidators();
+    temporaryDzongkhag?.clearValidators();
+    temporaryAddressLine1?.updateValueAndValidity();
+    temporaryAddressLine2?.updateValueAndValidity();
+    temporaryThromde?.updateValueAndValidity();
+    temporaryDzongkhag?.updateValueAndValidity();
     this.cdr.markForCheck(); // Mark for check after nationality change
   }
 
@@ -1508,7 +2294,21 @@ export class AddEmpComponent implements OnInit {
     if (confirm('Are you sure you want to reset the form? All entered data will be lost.')) {
       this.employeeForm.reset({
         nationality: 'Bhutanese',
-        addressType: 'Permanent',
+        // Removed addressType
+        permanentAddressLine1: '',
+        permanentAddressLine2: '',
+        permanentThromde: '',
+        permanentDzongkhag: '',
+        permanentCountry: 'Bhutan',
+        permanentPostalCode: '',
+        permanentProofDocumentType: '',
+        temporaryAddressLine1: '',
+        temporaryAddressLine2: '',
+        temporaryThromde: '',
+        temporaryDzongkhag: '',
+        temporaryCountry: 'Bhutan',
+        temporaryPostalCode: '',
+        temporaryProofDocumentType: '',
         country: 'Bhutan',
         organization: this.selectedOrgId,
         educationLevel: '',
@@ -1577,37 +2377,71 @@ export class AddEmpComponent implements OnInit {
     return error.message || 'An unknown error occurred';
   }
 
-  filterDzongkhags(value: string): void {
+  filterPermanentDzongkhags(value: string): void {
     if (value) {
-      this.filteredDzongkhags = this.dzongkhags.filter(dzongkhag =>
+      this.filteredPermanentDzongkhags = this.dzongkhags.filter(dzongkhag =>
         dzongkhag.toLowerCase().includes(value.toLowerCase())
       );
-      this.showDzongkhagDropdown = this.filteredDzongkhags.length > 0;
+      this.showPermanentDzongkhagDropdown = this.filteredPermanentDzongkhags.length > 0;
     } else {
-      this.filteredDzongkhags = [...this.dzongkhags];
-      this.showDzongkhagDropdown = true;
+      this.filteredPermanentDzongkhags = [...this.dzongkhags];
+      this.showPermanentDzongkhagDropdown = true;
     }
-    this.cdr.markForCheck(); // Mark for check after filtering dzongkhags
+    this.cdr.markForCheck();
   }
 
-  selectDzongkhag(dzongkhag: string): void {
-    this.employeeForm.get('dzongkhag')?.setValue(dzongkhag);
-    this.showDzongkhagDropdown = false;
-    this.cdr.markForCheck(); // Mark for check after selecting dzongkhag
+  selectPermanentDzongkhag(dzongkhag: string): void {
+    this.employeeForm.get('permanentDzongkhag')?.setValue(dzongkhag);
+    this.showPermanentDzongkhagDropdown = false;
+    this.cdr.markForCheck();
   }
 
-  onDzongkhagInputFocus(): void {
+  onPermanentDzongkhagInputFocus(): void {
     if (!this.isSweetAlertActive) {
-    this.filterDzongkhags(this.employeeForm.get('dzongkhag')?.value || '');
-    this.showDzongkhagDropdown = true;
-    this.cdr.markForCheck(); // Mark for check on focus
+      this.filterPermanentDzongkhags(this.employeeForm.get('permanentDzongkhag')?.value || '');
+      this.showPermanentDzongkhagDropdown = true;
+      this.cdr.markForCheck();
     }
   }
 
-  onDzongkhagInputBlur(): void {
+  onPermanentDzongkhagInputBlur(): void {
     setTimeout(() => {
-      this.showDzongkhagDropdown = false;
-      this.cdr.markForCheck(); // Mark for check after blur
+      this.showPermanentDzongkhagDropdown = false;
+      this.cdr.markForCheck();
+    }, 150);
+  }
+
+  filterTemporaryDzongkhags(value: string): void {
+    if (value) {
+      this.filteredTemporaryDzongkhags = this.dzongkhags.filter(dzongkhag =>
+        dzongkhag.toLowerCase().includes(value.toLowerCase())
+      );
+      this.showTemporaryDzongkhagDropdown = this.filteredTemporaryDzongkhags.length > 0;
+    } else {
+      this.filteredTemporaryDzongkhags = [...this.dzongkhags];
+      this.showTemporaryDzongkhagDropdown = true;
+    }
+    this.cdr.markForCheck();
+  }
+
+  selectTemporaryDzongkhag(dzongkhag: string): void {
+    this.employeeForm.get('temporaryDzongkhag')?.setValue(dzongkhag);
+    this.showTemporaryDzongkhagDropdown = false;
+    this.cdr.markForCheck();
+  }
+
+  onTemporaryDzongkhagInputFocus(): void {
+    if (!this.isSweetAlertActive) {
+      this.filterTemporaryDzongkhags(this.employeeForm.get('temporaryDzongkhag')?.value || '');
+      this.showTemporaryDzongkhagDropdown = true;
+      this.cdr.markForCheck();
+    }
+  }
+
+  onTemporaryDzongkhagInputBlur(): void {
+    setTimeout(() => {
+      this.showTemporaryDzongkhagDropdown = false;
+      this.cdr.markForCheck();
     }, 150);
   }
 }

@@ -316,7 +316,11 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./demo/RoleBaseAccess/menu-permissions/menu-permissions.component').then((c) => c.MenuPermissionsComponent)
       },
-
+{
+        path: 'salary-components',
+        loadComponent: () =>
+          import('./demo/salary-components/salary-components.component').then((c) => c.SalaryComponentsComponent)
+      },
       {
         path: 'rbac',
         loadComponent: () => import('./demo/RoleBaseAccess/RBAC/RBAC.component').then((c) => c.RBACComponent),

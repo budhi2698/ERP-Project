@@ -1,0 +1,159 @@
+<div class="salary-component-container">
+  <!-- Header Section -->
+  <div class="header-section">
+    <div class="title-section">
+      <h1 class="page-title">
+        <i class="icon-salary"></i>
+        Salary Components
+      </h1>
+      <p class="page-subtitle">Manage and configure salary components across organizations</p>
+    </div>
+    
+    <div class="action-button">
+      <button class="btn btn-primary" (click)="addNewComponent()">
+        <i class="icon-plus"></i>
+        Add Component
+      </button>
+    </div>
+  </div>
+
+  <!-- Search and Filter Section -->
+  <div class="search-section">
+    <div class="search-container">
+      <i class="search-icon"></i>
+      <input
+        type="text"
+        placeholder="Search salary components..."
+        class="search-input"
+        (input)="onSearchChange($event)"
+      />
+    </div>
+    
+    <div class="filter-stats">
+      <span class="stats-text">{{ rowData.length }} components found</span>
+    </div>
+  </div>
+
+  <!-- AG Grid Container -->
+  <div class="grid-container">
+    <ag-grid-angular
+      class="ag-theme-custom"
+      [columnDefs]="columnDefs"
+      [rowData]="rowData"
+      [defaultColDef]="defaultColDef"
+      [gridOptions]="gridOptions"
+      [animateRows]="true"
+      [enableCellTextSelection]="true"
+      (gridReady)="onGridReady($event)">
+    </ag-grid-angular>
+  </div>
+
+  
+</div>
+
+<ng-template #addEditSalaryComponentModal let-modal>
+  <div class="modal-header">
+    <h4 class="modal-title" id="modal-basic-title">Add/Edit Salary Component</h4>
+    <button type="button" class="btn-close" aria-label="Close" (click)="modal.dismiss('Cross click')"></button>
+  </div>
+  <div class="modal-body">
+    <form [formGroup]="salaryComponentForm" (ngSubmit)="onSubmit()">
+      <div class="row">
+        <div class="col-md-6 mb-3">
+          <label for="orgId" class="form-label">Organization <span class="text-danger">*</span></label>
+          <select id="orgId" formControlName="orgId" class="form-control" 
+                  [class.is-invalid]="salaryComponentForm.get('orgId')?.invalid && salaryComponentForm.get('orgId')?.touched">
+            <option value="">Select Organization</option>
+            <option *ngFor="let org of organizations" [value]="org.orgId">{{ org.orgName }}</option>
+          </select>
+          <div *ngIf="salaryComponentForm.get('orgId')?.invalid && salaryComponentForm.get('orgId')?.touched" class="invalid-feedback">
+            Organization is required.
+          </div>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label for="componentName" class="form-label">Component Name <span class="text-danger">*</span></label>
+          <input type="text" id="componentName" formControlName="componentName" class="form-control" placeholder="e.g., Basic Salary"
+                 [class.is-invalid]="salaryComponentForm.get('componentName')?.invalid && salaryComponentForm.get('componentName')?.touched">
+          <div *ngIf="salaryComponentForm.get('componentName')?.invalid && salaryComponentForm.get('componentName')?.touched" class="invalid-feedback">
+            Component Name is required.
+          </div>
+        </div>
+      </div>
+
+      <div class="row" *ngIf="isEditMode"> <!-- This row will contain both component code and type in edit mode -->
+        <div class="col-md-6 mb-3">
+          <label for="componentCode" class="form-label">Component Code</label>
+          <input type="text" id="componentCode" formControlName="componentCode" class="form-control" readonly>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label for="componentType" class="form-label">Component Type <span class="text-danger">*</span></label>
+          <select id="componentType" formControlName="componentType" class="form-control"
+                  [class.is-invalid]="salaryComponentForm.get('componentType')?.invalid && salaryComponentForm.get('componentType')?.touched">
+            <option value="">Select Type</option>
+            <option value="Earning">Earning</option>
+            <option value="Allowance">Allowance</option>
+            <option value="Deduction">Deduction</option>
+            <option value="Bonus">Bonus</option>
+          </select>
+          <div *ngIf="salaryComponentForm.get('componentType')?.invalid && salaryComponentForm.get('componentType')?.touched" class="invalid-feedback">
+            Component Type is required.
+          </div>
+        </div>
+      </div>
+
+      <div class="row" *ngIf="!isEditMode"> <!-- This row is for add mode specific layout -->
+        <div class="col-md-6 mb-3">
+          <label for="componentType" class="form-label">Component Type <span class="text-danger">*</span></label>
+          <select id="componentType" formControlName="componentType" class="form-control"
+                  [class.is-invalid]="salaryComponentForm.get('componentType')?.invalid && salaryComponentForm.get('componentType')?.touched">
+            <option value="">Select Type</option>
+            <option value="Earning">Earning</option>
+            <option value="Allowance">Allowance</option>
+            <option value="Deduction">Deduction</option>
+            <option value="Bonus">Bonus</option>
+          </select>
+          <div *ngIf="salaryComponentForm.get('componentType')?.invalid && salaryComponentForm.get('componentType')?.touched" class="invalid-feedback">
+            Component Type is required.
+          </div>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label for="calculationBasis" class="form-label">Calculation Basis <span class="text-danger">*</span></label>
+          <input type="text" id="calculationBasis" formControlName="calculationBasis" class="form-control" placeholder="e.g., Fixed Amount"
+                 [class.is-invalid]="salaryComponentForm.get('calculationBasis')?.invalid && salaryComponentForm.get('calculationBasis')?.touched">
+          <div *ngIf="salaryComponentForm.get('calculationBasis')?.invalid && salaryComponentForm.get('calculationBasis')?.touched" class="invalid-feedback">
+            Calculation Basis is required.
+          </div>
+        </div>
+      </div>
+
+      <div class="row" *ngIf="!isEditMode"> <!-- Calculation Formula in its own row for add mode -->
+        <div class="col-md-6 mb-3">
+          <label for="calculationFormula" class="form-label">Calculation Formula</label>
+          <input type="text" id="calculationFormula" formControlName="calculationFormula" class="form-control" placeholder="e.g., BASIC_SAL * 0.10">
+        </div>
+      </div>
+
+      <div class="row" *ngIf="isEditMode"> <!-- Calculation Basis and Calculation Formula in edit mode -->
+        <div class="col-md-6 mb-3">
+          <label for="calculationBasis" class="form-label">Calculation Basis <span class="text-danger">*</span></label>
+          <input type="text" id="calculationBasis" formControlName="calculationBasis" class="form-control" placeholder="e.g., Fixed Amount"
+                 [class.is-invalid]="salaryComponentForm.get('calculationBasis')?.invalid && salaryComponentForm.get('calculationBasis')?.touched">
+          <div *ngIf="salaryComponentForm.get('calculationBasis')?.invalid && salaryComponentForm.get('calculationBasis')?.touched" class="invalid-feedback">
+            Calculation Basis is required.
+          </div>
+        </div>
+        <div class="col-md-6 mb-3">
+          <label for="calculationFormula" class="form-label">Calculation Formula</label>
+          <input type="text" id="calculationFormula" formControlName="calculationFormula" class="form-control" placeholder="e.g., BASIC_SAL * 0.10">
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" (click)="modal.close('Close click')">Cancel</button>
+        <button type="submit" class="btn btn-primary" [disabled]="salaryComponentForm.invalid">
+          {{ isEditMode ? 'Update' : 'Add' }} Component
+        </button>
+      </div>
+    </form>
+  </div>
+</ng-template>
